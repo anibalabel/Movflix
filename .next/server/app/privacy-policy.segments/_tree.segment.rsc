@@ -2,4 +2,4 @@
 :HL["/logo.png","image"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"privacy-policy","h":96,"c":"$Q2"}]]
-0:{"b":"il_a0d0EcNMQNbP7oHwi_","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"z2FR41fkDbOai5IZmwWSo","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

@@ -177,7 +177,8 @@ export function normalizeLanguage(
   if (
     combined.includes('CAST') ||
     combined.includes('CASTELLANO') ||
-    combined.includes('ESPAÑA')
+    combined.includes('ESPAÑA') ||
+    combined.includes('SPANISH')
   ) {
     return { code: 'CAST', label: 'Castellano', flag: '🇪🇸' };
   }
