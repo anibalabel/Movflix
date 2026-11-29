@@ -1,0 +1,1 @@
+globalThis.__RSC_MANIFEST=(globalThis.__RSC_MANIFEST||{});globalThis.__RSC_MANIFEST["/api/streamtape/stream/route"]={"moduleLoading":{"prefix":"/_next/"},"ssrModuleMapping":{},"edgeSSRModuleMapping":{},"clientModules":{},"entryCSSFiles":{"C:\\Users\\basur\\Documents\\Movflix\\src\\app\\api\\streamtape\\stream\\route":[]},"rscModuleMapping":{},"edgeRscModuleMapping":{}};

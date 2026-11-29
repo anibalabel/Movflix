@@ -1,0 +1,359 @@
+{
+  "version": 3,
+  "pages404": true,
+  "appType": "app",
+  "caseSensitive": false,
+  "basePath": "",
+  "redirects": [
+    {
+      "source": "/:path+/",
+      "destination": "/:path+",
+      "internal": true,
+      "priority": true,
+      "statusCode": 308,
+      "regex": "^(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))/$"
+    }
+  ],
+  "headers": [],
+  "onMatchHeaders": [],
+  "rewrites": {
+    "beforeFiles": [],
+    "afterFiles": [],
+    "fallback": []
+  },
+  "dynamicRoutes": [
+    {
+      "page": "/api/admin/plans/[id]",
+      "regex": "^/api/admin/plans/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/api/admin/plans/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/admin/subscriptions/[id]",
+      "regex": "^/api/admin/subscriptions/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/api/admin/subscriptions/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/avatars/image/[filename]",
+      "regex": "^/api/avatars/image/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPfilename": "nxtPfilename"
+      },
+      "namedRegex": "^/api/avatars/image/(?<nxtPfilename>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/episodes/[type]/[episodeId]/videos",
+      "regex": "^/api/episodes/([^/]+?)/([^/]+?)/videos(?:/)?$",
+      "routeKeys": {
+        "nxtPtype": "nxtPtype",
+        "nxtPepisodeId": "nxtPepisodeId"
+      },
+      "namedRegex": "^/api/episodes/(?<nxtPtype>[^/]+?)/(?<nxtPepisodeId>[^/]+?)/videos(?:/)?$"
+    },
+    {
+      "page": "/api/media/comments/[commentId]",
+      "regex": "^/api/media/comments/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPcommentId": "nxtPcommentId"
+      },
+      "namedRegex": "^/api/media/comments/(?<nxtPcommentId>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/media/[type]/[id]",
+      "regex": "^/api/media/([^/]+?)/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPtype": "nxtPtype",
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/api/media/(?<nxtPtype>[^/]+?)/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/suggest/[code]",
+      "regex": "^/api/suggest/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPcode": "nxtPcode"
+      },
+      "namedRegex": "^/api/suggest/(?<nxtPcode>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/watch/[type]/[id]",
+      "regex": "^/watch/([^/]+?)/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPtype": "nxtPtype",
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/watch/(?<nxtPtype>[^/]+?)/(?<nxtPid>[^/]+?)(?:/)?$"
+    }
+  ],
+  "staticRoutes": [
+    {
+      "page": "/",
+      "regex": "^/(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/(?:/)?$"
+    },
+    {
+      "page": "/_global-error",
+      "regex": "^/_global\\-error(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/_global\\-error(?:/)?$"
+    },
+    {
+      "page": "/_not-found",
+      "regex": "^/_not\\-found(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/_not\\-found(?:/)?$"
+    },
+    {
+      "page": "/api/admin/plans",
+      "regex": "^/api/admin/plans(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/admin/plans(?:/)?$"
+    },
+    {
+      "page": "/api/admin/subscriptions",
+      "regex": "^/api/admin/subscriptions(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/admin/subscriptions(?:/)?$"
+    },
+    {
+      "page": "/api/auth/avatar",
+      "regex": "^/api/auth/avatar(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/auth/avatar(?:/)?$"
+    },
+    {
+      "page": "/api/auth/change-password",
+      "regex": "^/api/auth/change\\-password(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/auth/change\\-password(?:/)?$"
+    },
+    {
+      "page": "/api/auth/forgot-password",
+      "regex": "^/api/auth/forgot\\-password(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/auth/forgot\\-password(?:/)?$"
+    },
+    {
+      "page": "/api/auth/google",
+      "regex": "^/api/auth/google(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/auth/google(?:/)?$"
+    },
+    {
+      "page": "/api/auth/login",
+      "regex": "^/api/auth/login(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/auth/login(?:/)?$"
+    },
+    {
+      "page": "/api/auth/logout",
+      "regex": "^/api/auth/logout(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/auth/logout(?:/)?$"
+    },
+    {
+      "page": "/api/auth/me",
+      "regex": "^/api/auth/me(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/auth/me(?:/)?$"
+    },
+    {
+      "page": "/api/auth/register",
+      "regex": "^/api/auth/register(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/auth/register(?:/)?$"
+    },
+    {
+      "page": "/api/catalog",
+      "regex": "^/api/catalog(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/catalog(?:/)?$"
+    },
+    {
+      "page": "/api/contact",
+      "regex": "^/api/contact(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/contact(?:/)?$"
+    },
+    {
+      "page": "/api/earnvids",
+      "regex": "^/api/earnvids(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/earnvids(?:/)?$"
+    },
+    {
+      "page": "/api/earnvids/manifest",
+      "regex": "^/api/earnvids/manifest(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/earnvids/manifest(?:/)?$"
+    },
+    {
+      "page": "/api/favorites",
+      "regex": "^/api/favorites(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/favorites(?:/)?$"
+    },
+    {
+      "page": "/api/media/addcomment",
+      "regex": "^/api/media/addcomment(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/media/addcomment(?:/)?$"
+    },
+    {
+      "page": "/api/media/comments",
+      "regex": "^/api/media/comments(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/media/comments(?:/)?$"
+    },
+    {
+      "page": "/api/movie-requests",
+      "regex": "^/api/movie\\-requests(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/movie\\-requests(?:/)?$"
+    },
+    {
+      "page": "/api/movie-requests/submit",
+      "regex": "^/api/movie\\-requests/submit(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/movie\\-requests/submit(?:/)?$"
+    },
+    {
+      "page": "/api/plans",
+      "regex": "^/api/plans(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/plans(?:/)?$"
+    },
+    {
+      "page": "/api/setup",
+      "regex": "^/api/setup(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/setup(?:/)?$"
+    },
+    {
+      "page": "/api/stats",
+      "regex": "^/api/stats(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/stats(?:/)?$"
+    },
+    {
+      "page": "/api/streamtape",
+      "regex": "^/api/streamtape(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/streamtape(?:/)?$"
+    },
+    {
+      "page": "/api/streamtape/stream",
+      "regex": "^/api/streamtape/stream(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/streamtape/stream(?:/)?$"
+    },
+    {
+      "page": "/api/streamwish",
+      "regex": "^/api/streamwish(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/streamwish(?:/)?$"
+    },
+    {
+      "page": "/api/suggest",
+      "regex": "^/api/suggest(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/suggest(?:/)?$"
+    },
+    {
+      "page": "/api/uqload",
+      "regex": "^/api/uqload(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/uqload(?:/)?$"
+    },
+    {
+      "page": "/api/vidara",
+      "regex": "^/api/vidara(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/vidara(?:/)?$"
+    },
+    {
+      "page": "/api/vidsonic",
+      "regex": "^/api/vidsonic(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/vidsonic(?:/)?$"
+    },
+    {
+      "page": "/apps",
+      "regex": "^/apps(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/apps(?:/)?$"
+    },
+    {
+      "page": "/auth/google/callback",
+      "regex": "^/auth/google/callback(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/auth/google/callback(?:/)?$"
+    },
+    {
+      "page": "/catalog",
+      "regex": "^/catalog(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/catalog(?:/)?$"
+    },
+    {
+      "page": "/contact",
+      "regex": "^/contact(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/contact(?:/)?$"
+    },
+    {
+      "page": "/dashboard",
+      "regex": "^/dashboard(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/dashboard(?:/)?$"
+    },
+    {
+      "page": "/icon.png",
+      "regex": "^/icon\\.png(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/icon\\.png(?:/)?$"
+    },
+    {
+      "page": "/privacy-policy",
+      "regex": "^/privacy\\-policy(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/privacy\\-policy(?:/)?$"
+    },
+    {
+      "page": "/setup",
+      "regex": "^/setup(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/setup(?:/)?$"
+    },
+    {
+      "page": "/terms-and-conditions",
+      "regex": "^/terms\\-and\\-conditions(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/terms\\-and\\-conditions(?:/)?$"
+    }
+  ],
+  "dataRoutes": [],
+  "rsc": {
+    "header": "rsc",
+    "varyHeader": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+    "prefetchHeader": "next-router-prefetch",
+    "didPostponeHeader": "x-nextjs-postponed",
+    "contentTypeHeader": "text/x-component",
+    "suffix": ".rsc",
+    "prefetchSegmentHeader": "next-router-segment-prefetch",
+    "prefetchSegmentSuffix": ".segment.rsc",
+    "prefetchSegmentDirSuffix": ".segments",
+    "clientParamParsing": false,
+    "dynamicRSCPrerender": false
+  },
+  "rewriteHeaders": {
+    "pathHeader": "x-nextjs-rewritten-path",
+    "queryHeader": "x-nextjs-rewritten-query"
+  }
+}

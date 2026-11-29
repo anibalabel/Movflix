@@ -1,0 +1,1 @@
+globalThis.__RSC_MANIFEST=(globalThis.__RSC_MANIFEST||{});globalThis.__RSC_MANIFEST["/api/admin/plans/[id]/route"]={"moduleLoading":{"prefix":"/_next/"},"ssrModuleMapping":{},"edgeSSRModuleMapping":{},"clientModules":{},"entryCSSFiles":{"C:\\Users\\basur\\Documents\\Movflix\\src\\app\\api\\admin\\plans\\[id]\\route":[]},"rscModuleMapping":{},"edgeRscModuleMapping":{}};
