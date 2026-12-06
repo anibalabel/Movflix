@@ -27,6 +27,7 @@ export interface NormalizedVideoLink extends RawVideoLink {
     | 'earnvids'
     | 'streamtape'
     | 'vidsonic'
+    | 'flyfile'
     | 'hls'
     | 'mp4'
     | 'youtube'
@@ -38,6 +39,7 @@ export interface NormalizedVideoLink extends RawVideoLink {
   earnvidsFilecode: string | null;
   streamtapeFilecode: string | null;
   vidsonicFilecode: string | null;
+  flyfileFilecode: string | null;
   requiresAuth: boolean;
 }
 
@@ -123,6 +125,8 @@ const KNOWN_SERVERS: Record<string, string> = {
   'streamta.pe': 'Streamtape',
   'stape.': 'Streamtape',
   vidsonic: 'Vidsonic',
+  flyfile: 'FlyFile',
+  'flyf.lat': 'FlyFile',
   vidsrc: 'VidSrc',
   moviepire: 'VidSrc',
   solidfiles: 'Solidfiles',
@@ -483,6 +487,56 @@ export function extractVidsonicFilecode(
 }
 
 /**
+ * Extrae el filecode de FlyFile (ej. https://flyf.lat/v/eexZHl8yJ5flFcX -> "eexZHl8yJ5flFcX")
+ */
+export function extractFlyfileFilecode(
+  link: string,
+  rawServer?: string | null,
+  rawHeader?: string | null
+): string | null {
+  const trimmed = (link || '').trim();
+  if (!trimmed) return null;
+
+  let isFlyfileDomain = false;
+  try {
+    const url = new URL(trimmed);
+    const host = url.hostname.toLowerCase();
+    if (host.includes('flyfile') || host.includes('flyf.')) {
+      isFlyfileDomain = true;
+    }
+  } catch {
+    // ignore
+  }
+
+  const meta = `${rawHeader || ''} ${rawServer || ''}`.toLowerCase();
+  const isFlyfileMeta =
+    meta.includes('flyfile') || meta.includes('flyf.lat');
+
+  if (!isFlyfileDomain && !isFlyfileMeta) {
+    return null;
+  }
+
+  const generic = new Set(['v', 'e', 'embed', 'd']);
+  const pathMatch = trimmed.match(/\/(?:v|e|embed|d)\/([a-zA-Z0-9_-]+)/i);
+  if (pathMatch?.[1] && !generic.has(pathMatch[1].toLowerCase())) {
+    return pathMatch[1];
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    const segments = parsed.pathname.split('/').filter(Boolean);
+    const last = segments[segments.length - 1] || '';
+    if (last && !generic.has(last.toLowerCase()) && /^[a-zA-Z0-9_-]+$/.test(last)) {
+      return last;
+    }
+  } catch {
+    // ignore
+  }
+
+  return null;
+}
+
+/**
  * Normaliza enlaces de servidores embed como Vidara que en la BD vienen con `/v/`
  * (ej. https://vidara.so/v/qo1LOLLEEEw3i -> https://vidara.so/e/qo1LOLLEEEw3i)
  */
@@ -547,6 +601,11 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     video.server,
     video.header
   );
+  const flyfileFilecode = extractFlyfileFilecode(
+    rawLink,
+    video.server,
+    video.header
+  );
 
   const isHlsFlag = Number(video.hls) === 1;
   const isYoutubeFlag = Number(video.youtubelink) === 1;
@@ -572,6 +631,7 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     | 'earnvids'
     | 'streamtape'
     | 'vidsonic'
+    | 'flyfile'
     | 'hls'
     | 'mp4'
     | 'youtube'
@@ -600,6 +660,11 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
       playbackUrl = link.startsWith('http')
         ? link
         : `https://vidsonic.net/e/${vidsonicFilecode}`;
+    } else if (flyfileFilecode) {
+      playerType = 'flyfile';
+      playbackUrl = link.startsWith('http')
+        ? link
+        : `https://flyf.lat/v/${flyfileFilecode}`;
     } else {
       playerType = 'embed';
     }
@@ -640,6 +705,7 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     earnvidsFilecode,
     streamtapeFilecode,
     vidsonicFilecode,
+    flyfileFilecode,
     // Los videos con `supported_hosts == 1` requieren que el usuario esté registrado y logueado
     requiresAuth: isSupportedHostFlag,
   };

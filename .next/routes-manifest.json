@@ -200,6 +200,12 @@
       "namedRegex": "^/api/favorites(?:/)?$"
     },
     {
+      "page": "/api/flyfile",
+      "regex": "^/api/flyfile(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/flyfile(?:/)?$"
+    },
+    {
       "page": "/api/media/addcomment",
       "regex": "^/api/media/addcomment(?:/)?$",
       "routeKeys": {},

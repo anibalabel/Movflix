@@ -19,6 +19,7 @@
   "/api/earnvids/route": "/api/earnvids",
   "/api/episodes/[type]/[episodeId]/videos/route": "/api/episodes/[type]/[episodeId]/videos",
   "/api/favorites/route": "/api/favorites",
+  "/api/flyfile/route": "/api/flyfile",
   "/api/media/addcomment/route": "/api/media/addcomment",
   "/api/media/comments/[commentId]/route": "/api/media/comments/[commentId]",
   "/api/media/comments/route": "/api/media/comments",
@@ -36,16 +37,16 @@
   "/api/vidsonic/route": "/api/vidsonic",
   "/auth/google/callback/route": "/auth/google/callback",
   "/icon.png/route": "/icon.png",
+  "/api/auth/google/route": "/api/auth/google",
   "/api/media/[type]/[id]/route": "/api/media/[type]/[id]",
   "/api/stats/route": "/api/stats",
-  "/api/auth/google/route": "/api/auth/google",
   "/apps/page": "/apps",
   "/catalog/page": "/catalog",
   "/dashboard/page": "/dashboard",
   "/page": "/",
   "/contact/page": "/contact",
-  "/setup/page": "/setup",
-  "/watch/[type]/[id]/page": "/watch/[type]/[id]",
+  "/privacy-policy/page": "/privacy-policy",
   "/terms-and-conditions/page": "/terms-and-conditions",
-  "/privacy-policy/page": "/privacy-policy"
+  "/setup/page": "/setup",
+  "/watch/[type]/[id]/page": "/watch/[type]/[id]"
 }

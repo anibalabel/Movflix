@@ -34,7 +34,13 @@ interface VidaraStreamInfo {
 }
 
 const DIRECT_EXTRACTORS: Record<
-  'vidara' | 'streamwish' | 'uqload' | 'earnvids' | 'streamtape' | 'vidsonic',
+  | 'vidara'
+  | 'streamwish'
+  | 'uqload'
+  | 'earnvids'
+  | 'streamtape'
+  | 'vidsonic'
+  | 'flyfile',
   {
     endpoint: string;
     getFilecode: (video: NormalizedVideoLink) => string | null;
@@ -69,6 +75,11 @@ const DIRECT_EXTRACTORS: Record<
   vidsonic: {
     endpoint: '/api/vidsonic',
     getFilecode: (v) => v.vidsonicFilecode,
+    sendUrl: true,
+  },
+  flyfile: {
+    endpoint: '/api/flyfile',
+    getFilecode: (v) => v.flyfileFilecode,
     sendUrl: true,
   },
 };
