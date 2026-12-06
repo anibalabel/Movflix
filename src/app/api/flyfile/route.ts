@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUserFromRequest } from '@/lib/db';
+import { buildFlyfileMasterUrl } from '@/lib/video-utils';
 
 const FLYFILE_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -85,17 +86,8 @@ async function resolveFlyfileUrl(targetUrl?: string, rawFilecode?: string) {
     throw new Error(`FlyFile API respondió con estado ${response.status}`);
   }
 
-  const data = (await response.json()) as {
-    url?: string;
-    token?: string;
-  };
-
-  const baseUrl = String(data?.url || '').trim().replace(/\/+$/, '');
-  const token = String(data?.token || '').trim().replace(/^\/+|\/+$/g, '');
-
-  const isValidBase = /^https?:\/\/[a-zA-Z0-9.-]+(?::\d+)?$/i.test(baseUrl);
-  const streamingUrl =
-    isValidBase && token ? `${baseUrl}/hls/${token}/master.m3u8` : null;
+  const data = (await response.json()) as Record<string, unknown>;
+  const streamingUrl = buildFlyfileMasterUrl(data);
 
   return {
     filecode,
@@ -104,6 +96,12 @@ async function resolveFlyfileUrl(targetUrl?: string, rawFilecode?: string) {
     thumbnail: null,
     title: null,
     fallback_embed: fallbackEmbed,
+    ...(streamingUrl
+      ? {}
+      : {
+          upstream_keys:
+            data && typeof data === 'object' ? Object.keys(data) : null,
+        }),
   };
 }
 

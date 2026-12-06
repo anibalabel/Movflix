@@ -2,7 +2,11 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import Hls from 'hls.js';
-import { NormalizedVideoLink, LanguageCode } from '@/lib/video-utils';
+import {
+  NormalizedVideoLink,
+  LanguageCode,
+  buildFlyfileMasterUrl,
+} from '@/lib/video-utils';
 import {
   Play,
   Server,
@@ -93,6 +97,27 @@ function getDirectExtractorConfig(video: NormalizedVideoLink | null) {
   return filecode ? { ...cfg, filecode } : null;
 }
 
+/** Resuelve master.m3u8 de FlyFile directamente desde el navegador del usuario cuando el servidor es limitado. */
+async function fetchFlyfileInBrowser(filecode: string): Promise<string | null> {
+  try {
+    const res = await fetch(
+      `https://api.flyfile.app/api/streaming/assign/${encodeURIComponent(
+        filecode
+      )}`,
+      {
+        method: 'GET',
+        referrerPolicy: 'no-referrer',
+        cache: 'no-store',
+      }
+    );
+    if (!res.ok) return null;
+    const assignJson = await res.json();
+    return buildFlyfileMasterUrl(assignJson);
+  } catch {
+    return null;
+  }
+}
+
 const LANGUAGE_ORDER: { code: LanguageCode; label: string; flag: string }[] = [
   { code: 'LAT', label: 'Español Latino', flag: '🇲🇽' },
   { code: 'CAST', label: 'Castellano', flag: '🇪🇸' },
@@ -107,6 +132,7 @@ export default function VideoPlayer({
   loading = false,
 }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const flyfileRetriedInBrowserRef = useRef<boolean>(false);
   const [selectedLang, setSelectedLang] = useState<LanguageCode>('LAT');
   const [selectedVideoId, setSelectedVideoId] = useState<number | null>(null);
   const [theaterMode, setTheaterMode] = useState(false);
@@ -204,6 +230,7 @@ export default function VideoPlayer({
     }
 
     let cancelled = false;
+    flyfileRetriedInBrowserRef.current = false;
     setVidaraLoading(true);
     setVidaraStarted(false);
     setVidaraInfo(null);
@@ -216,15 +243,32 @@ export default function VideoPlayer({
         }
       : { filecode };
 
-    fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    })
-      .then((res) => res.json())
-      .then((data) => {
+    const tryBrowserFallback = async (fallbackEmbed: string): Promise<boolean> => {
+      if (activeVideo.playerType !== 'flyfile') return false;
+      flyfileRetriedInBrowserRef.current = true;
+      const directUrl = await fetchFlyfileInBrowser(filecode);
+      if (cancelled || !directUrl) return false;
+      setVidaraInfo({
+        filecode,
+        streaming_url: directUrl,
+        thumbnail: null,
+        title: null,
+        fallback_embed: fallbackEmbed,
+      });
+      return true;
+    };
+
+    (async () => {
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => null);
         if (cancelled) return;
-        if (data.success && data.streaming_url) {
+
+        if (res.ok && data?.success && data?.streaming_url) {
           setVidaraInfo({
             filecode: data.filecode || filecode,
             streaming_url: data.streaming_url,
@@ -232,21 +276,35 @@ export default function VideoPlayer({
             title: data.title || null,
             fallback_embed: data.fallback_embed || activeVideo.playbackUrl,
           });
-        } else {
-          console.warn(
-            `[VideoPlayer] Extractor ${endpoint} no devolvió stream directo:`,
-            data
-          );
-          setVidaraInfo({
-            filecode,
-            streaming_url: null,
-            thumbnail: null,
-            title: null,
-            fallback_embed: activeVideo.playbackUrl,
-          });
+          return;
         }
-      })
-      .catch((err) => {
+
+        const fallbackEmbed = data?.fallback_embed || activeVideo.playbackUrl;
+        if (
+          res.status !== 401 &&
+          !data?.requiresAuth &&
+          (await tryBrowserFallback(fallbackEmbed))
+        ) {
+          return;
+        }
+        if (cancelled) return;
+
+        console.warn(
+          `[VideoPlayer] Extractor ${endpoint} no devolvió stream directo:`,
+          data
+        );
+        setVidaraInfo({
+          filecode,
+          streaming_url: null,
+          thumbnail: null,
+          title: null,
+          fallback_embed: fallbackEmbed,
+        });
+      } catch (err) {
+        if (cancelled) return;
+        if (await tryBrowserFallback(activeVideo.playbackUrl)) {
+          return;
+        }
         if (cancelled) return;
         console.warn(`[VideoPlayer] Error llamando a ${endpoint}:`, err);
         setVidaraInfo({
@@ -256,10 +314,10 @@ export default function VideoPlayer({
           title: null,
           fallback_embed: activeVideo.playbackUrl,
         });
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setVidaraLoading(false);
-      });
+      }
+    })();
 
     return () => {
       cancelled = true;
@@ -320,6 +378,28 @@ export default function VideoPlayer({
           if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recoveredMediaError) {
             recoveredMediaError = true;
             hls?.recoverMediaError();
+            return;
+          }
+          // Si el token asignado por el servidor falló (p. ej. token ligado a IP), reasignar directo desde el navegador
+          if (
+            activeVideo?.playerType === 'flyfile' &&
+            activeVideo.flyfileFilecode &&
+            !flyfileRetriedInBrowserRef.current
+          ) {
+            flyfileRetriedInBrowserRef.current = true;
+            fetchFlyfileInBrowser(activeVideo.flyfileFilecode).then(
+              (browserUrl) => {
+                setVidaraInfo((prev) =>
+                  browserUrl
+                    ? prev
+                      ? { ...prev, streaming_url: browserUrl }
+                      : prev
+                    : prev
+                    ? { ...prev, streaming_url: null }
+                    : null
+                );
+              }
+            );
             return;
           }
           console.warn(

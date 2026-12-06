@@ -537,6 +537,42 @@ export function extractFlyfileFilecode(
 }
 
 /**
+ * Construye la URL HLS master.m3u8 de FlyFile a partir de la respuesta JSON de /api/streaming/assign.
+ */
+export function buildFlyfileMasterUrl(payload: unknown): string | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const root = payload as Record<string, unknown>;
+  const inner =
+    root.data && typeof root.data === 'object'
+      ? (root.data as Record<string, unknown>)
+      : root;
+
+  const direct =
+    typeof inner.streaming_url === 'string'
+      ? inner.streaming_url.trim()
+      : typeof inner.streamUrl === 'string'
+      ? inner.streamUrl.trim()
+      : '';
+  if (/^https?:\/\/.+\.m3u8/i.test(direct)) {
+    return direct;
+  }
+
+  const rawBase = String(inner.url || '').trim().replace(/\/+$/, '');
+  const token = String(inner.token || '').trim().replace(/^\/+|\/+$/g, '');
+  if (!rawBase || !token) return null;
+
+  try {
+    const parsed = new URL(rawBase);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    return `${rawBase}/hls/${token}/master.m3u8`;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Normaliza enlaces de servidores embed como Vidara que en la BD vienen con `/v/`
  * (ej. https://vidara.so/v/qo1LOLLEEEw3i -> https://vidara.so/e/qo1LOLLEEEw3i)
  */
