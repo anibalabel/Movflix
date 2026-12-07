@@ -158,7 +158,6 @@ async function fetchAndExtractFromEmbedUrl(embedUrl: string) {
       Referer: `${parsedOrigin.origin}/`,
       Accept:
         'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
-      'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8',
     },
     cache: 'no-store',
   });
@@ -201,7 +200,15 @@ async function fetchAndExtractFromEmbedUrl(embedUrl: string) {
   }
 
   if (!streamingUrl && fallbackUrl) {
-    streamingUrl = fallbackUrl;
+    if (
+      fallbackUrl.startsWith('https://') &&
+      (await isReachableManifest(fallbackUrl, finalUrl))
+    ) {
+      // hls2 va firmado al ASN/IP del servidor: proxeándolo vía /api/earnvids/manifest se evita 403/CORS en el navegador
+      streamingUrl = buildSignedManifestProxyUrl(fallbackUrl, finalUrl);
+    } else {
+      streamingUrl = fallbackUrl;
+    }
   }
 
   return { streamingUrl, thumbnail, finalUrl };

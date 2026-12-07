@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUserFromRequest } from '@/lib/db';
-import { unpackDeanEdwards } from '@/app/api/streamwish/route';
+import { unpackAllDeanEdwards } from '@/app/api/streamwish/route';
 import {
   EARNVIDS_USER_AGENT,
   buildSignedManifestProxyUrl,
@@ -112,7 +112,6 @@ async function fetchEarnVidsFromUrl(embedUrl: string): Promise<{
       Referer: `${uri.origin}/`,
       Accept:
         'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
-      'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8',
     },
     cache: 'no-store',
   });
@@ -129,21 +128,23 @@ async function fetchEarnVidsFromUrl(embedUrl: string): Promise<{
   const html = await response.text();
   const resolvedOrigin = response.url || embedUrl;
 
-  // 1. Probar en texto plano
-  let { hls4Url, fallbackUrl, thumbnail } = extractEarnVidsStreamAndMeta(
-    html,
-    resolvedOrigin
-  );
+  const blocksToScan = [...unpackAllDeanEdwards(html), html];
+  let hls4Url: string | null = null;
+  let fallbackUrl: string | null = null;
+  let thumbnail: string | null = null;
 
-  // 2. Si no apareció hls4 en texto plano, desempaquetar con Dean Edwards
-  if (!hls4Url) {
-    const unpacked = unpackDeanEdwards(html);
-    if (unpacked) {
-      const extracted = extractEarnVidsStreamAndMeta(unpacked, resolvedOrigin);
-      if (extracted.hls4Url) hls4Url = extracted.hls4Url;
-      if (!fallbackUrl && extracted.fallbackUrl) fallbackUrl = extracted.fallbackUrl;
-      if (extracted.thumbnail) thumbnail = extracted.thumbnail;
+  for (const block of blocksToScan) {
+    const extracted = extractEarnVidsStreamAndMeta(block, resolvedOrigin);
+    if (extracted.thumbnail && !thumbnail) {
+      thumbnail = extracted.thumbnail;
     }
+    if (extracted.hls4Url && !hls4Url) {
+      hls4Url = extracted.hls4Url;
+    }
+    if (extracted.fallbackUrl && !fallbackUrl) {
+      fallbackUrl = extracted.fallbackUrl;
+    }
+    if (hls4Url) break;
   }
 
   let streamingUrl: string | null = null;
@@ -158,7 +159,15 @@ async function fetchEarnVidsFromUrl(embedUrl: string): Promise<{
   }
 
   if (!streamingUrl && fallbackUrl) {
-    streamingUrl = fallbackUrl;
+    if (
+      fallbackUrl.startsWith('https://') &&
+      (await isReachableUrl(fallbackUrl, resolvedOrigin))
+    ) {
+      // hls2 va firmado al ASN/IP del extractor: servirlo por /api/earnvids/manifest evita 403 y falta de CORS en el navegador
+      streamingUrl = buildSignedManifestProxyUrl(fallbackUrl, resolvedOrigin);
+    } else {
+      streamingUrl = fallbackUrl;
+    }
   }
 
   return {

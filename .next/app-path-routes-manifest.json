@@ -38,18 +38,18 @@
   "/auth/google/callback/route": "/auth/google/callback",
   "/icon.png/route": "/icon.png",
   "/api/mixdrop/route": "/api/mixdrop",
-  "/api/mixdrop/stream/route": "/api/mixdrop/stream",
-  "/api/auth/google/route": "/api/auth/google",
-  "/api/media/[type]/[id]/route": "/api/media/[type]/[id]",
   "/api/stats/route": "/api/stats",
   "/api/streamtape/stream/route": "/api/streamtape/stream",
+  "/api/auth/google/route": "/api/auth/google",
+  "/api/mixdrop/stream/route": "/api/mixdrop/stream",
   "/apps/page": "/apps",
   "/catalog/page": "/catalog",
   "/dashboard/page": "/dashboard",
   "/page": "/",
   "/contact/page": "/contact",
-  "/privacy-policy/page": "/privacy-policy",
   "/setup/page": "/setup",
   "/terms-and-conditions/page": "/terms-and-conditions",
-  "/watch/[type]/[id]/page": "/watch/[type]/[id]"
+  "/watch/[type]/[id]/page": "/watch/[type]/[id]",
+  "/api/media/[type]/[id]/route": "/api/media/[type]/[id]",
+  "/privacy-policy/page": "/privacy-policy"
 }
