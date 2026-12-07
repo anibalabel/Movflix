@@ -29,6 +29,7 @@ export interface NormalizedVideoLink extends RawVideoLink {
     | 'vidsonic'
     | 'flyfile'
     | 'mixdrop'
+    | 'dropload'
     | 'hls'
     | 'mp4'
     | 'youtube'
@@ -42,6 +43,7 @@ export interface NormalizedVideoLink extends RawVideoLink {
   vidsonicFilecode: string | null;
   flyfileFilecode: string | null;
   mixdropFilecode: string | null;
+  droploadFilecode: string | null;
   requiresAuth: boolean;
 }
 
@@ -97,6 +99,8 @@ const MIXDROP_HOST_KEYWORDS = [
   'mdfx9dc8n',
   'mdzsmutpcvykb',
 ];
+
+const DROPLOAD_HOST_KEYWORDS = ['dropload', 'dr0pstream'];
 
 const KNOWN_SERVERS: Record<string, string> = {
   vidara: 'Vidara',
@@ -637,6 +641,68 @@ export function extractMixdropFilecode(
 }
 
 /**
+ * Extrae el filecode de DropLoad o de sus dominios espejo
+ * (ej. https://dr0pstream.com/e/hjtxggtqtyj1 -> "hjtxggtqtyj1")
+ */
+export function extractDroploadFilecode(
+  link: string,
+  rawServer?: string | null,
+  rawHeader?: string | null
+): string | null {
+  const trimmed = (link || '').trim();
+  if (!trimmed) return null;
+
+  let isDroploadDomain = false;
+  try {
+    const url = new URL(trimmed);
+    const host = url.hostname.toLowerCase();
+    if (DROPLOAD_HOST_KEYWORDS.some((kw) => host.includes(kw))) {
+      isDroploadDomain = true;
+    }
+  } catch {
+    // ignore
+  }
+
+  const meta = `${rawHeader || ''} ${rawServer || ''}`.toLowerCase();
+  const isDroploadMeta = DROPLOAD_HOST_KEYWORDS.some((kw) => meta.includes(kw));
+  if (!isDroploadDomain && !isDroploadMeta) {
+    return null;
+  }
+
+  const embedHtmlMatch = trimmed.match(
+    /\/embed-([a-zA-Z0-9_-]+)(?:\.html)?/i
+  );
+  if (embedHtmlMatch?.[1]) {
+    return embedHtmlMatch[1];
+  }
+
+  const generic = new Set(['e', 'f', 'v', 'embed', 'd']);
+  const pathMatch = trimmed.match(/\/(?:e|f|v|embed|d)\/([a-zA-Z0-9_-]+)/i);
+  if (pathMatch?.[1] && !generic.has(pathMatch[1].toLowerCase())) {
+    return pathMatch[1];
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    const segments = parsed.pathname.split('/').filter(Boolean);
+    const last = (segments[segments.length - 1] || '').replace(/\.html$/i, '');
+    if (
+      last &&
+      !generic.has(last.toLowerCase()) &&
+      /^[a-zA-Z0-9_-]+$/.test(last)
+    ) {
+      return last;
+    }
+  } catch {
+    if (!trimmed.includes('/') && /^[a-zA-Z0-9_-]{6,}$/.test(trimmed)) {
+      return trimmed;
+    }
+  }
+
+  return null;
+}
+
+/**
  * Normaliza enlaces de servidores embed como Vidara que en la BD vienen con `/v/`
  * (ej. https://vidara.so/v/qo1LOLLEEEw3i -> https://vidara.so/e/qo1LOLLEEEw3i)
  */
@@ -672,6 +738,12 @@ export function normalizeEmbedPlaybackUrl(
   // Normalizar enlaces /f/ de MixDrop a /e/ para embeds válidos
   if (MIXDROP_HOST_KEYWORDS.some((kw) => combinedMeta.includes(kw))) {
     return link.replace(/\/f\/([^/?#]+)/i, '/e/$1');
+  }
+
+  // Normalizar enlaces de DropLoad / dropload.io al dominio activo dr0pstream.com/e/{code}
+  const droploadCode = extractDroploadFilecode(link, rawServer, rawHeader);
+  if (droploadCode) {
+    return `https://dr0pstream.com/e/${droploadCode}`;
   }
 
   return link;
@@ -716,6 +788,11 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     video.server,
     video.header
   );
+  const droploadFilecode = extractDroploadFilecode(
+    rawLink,
+    video.server,
+    video.header
+  );
 
   const isHlsFlag = Number(video.hls) === 1;
   const isYoutubeFlag = Number(video.youtubelink) === 1;
@@ -743,6 +820,7 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     | 'vidsonic'
     | 'flyfile'
     | 'mixdrop'
+    | 'dropload'
     | 'hls'
     | 'mp4'
     | 'youtube'
@@ -751,9 +829,15 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
 
   const getFlyfilePlaybackUrl = (code: string) =>
     link.startsWith('http') ? link : `https://flyf.lat/embed/${code}`;
+  const getDroploadPlaybackUrl = (code: string) =>
+    link.startsWith('http') &&
+    !/dropload\.io/i.test(link) &&
+    /\/(?:e\/|embed-)/i.test(link)
+      ? link
+      : `https://dr0pstream.com/e/${code}`;
 
   // Regla principal de `supported_hosts`:
-  // Los extractores propios requieren `supported_hosts == 1`, excepto FlyFile que extrae HLS también con `supported_hosts == 0`.
+  // Los extractores propios requieren `supported_hosts == 1`, excepto FlyFile y DropLoad que extraen HLS también con `supported_hosts == 0`.
   if (isSupportedHostFlag) {
     if (vidaraFilecode) {
       playerType = 'vidara';
@@ -782,12 +866,18 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
       playbackUrl = link.startsWith('http')
         ? link
         : `https://mixdrop.ps/e/${mixdropFilecode}`;
+    } else if (droploadFilecode) {
+      playerType = 'dropload';
+      playbackUrl = getDroploadPlaybackUrl(droploadFilecode);
     } else {
       playerType = 'embed';
     }
   } else if (flyfileFilecode) {
     playerType = 'flyfile';
     playbackUrl = getFlyfilePlaybackUrl(flyfileFilecode);
+  } else if (droploadFilecode) {
+    playerType = 'dropload';
+    playbackUrl = getDroploadPlaybackUrl(droploadFilecode);
   }
   // Rule 1: HLS (.m3u8 or hls == 1 when not a direct .mp4 file)
   else if (lowerLink.includes('.m3u8') || (isHlsFlag && !isDirectVideoFile)) {
@@ -827,7 +917,11 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     vidsonicFilecode,
     flyfileFilecode,
     mixdropFilecode,
-    // Los videos con `supported_hosts == 1` (y FlyFile en cualquier modo) requieren sesión iniciada
-    requiresAuth: isSupportedHostFlag || playerType === 'flyfile',
+    droploadFilecode,
+    // Los videos con `supported_hosts == 1`, FlyFile o DropLoad requieren sesión iniciada
+    requiresAuth:
+      isSupportedHostFlag ||
+      playerType === 'flyfile' ||
+      playerType === 'dropload',
   };
 }

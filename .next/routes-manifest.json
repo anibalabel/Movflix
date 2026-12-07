@@ -182,6 +182,12 @@
       "namedRegex": "^/api/contact(?:/)?$"
     },
     {
+      "page": "/api/dropload",
+      "regex": "^/api/dropload(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/dropload(?:/)?$"
+    },
+    {
       "page": "/api/earnvids",
       "regex": "^/api/earnvids(?:/)?$",
       "routeKeys": {},
