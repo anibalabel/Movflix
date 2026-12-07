@@ -837,15 +837,17 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
       : `https://dr0pstream.com/e/${code}`;
   const getEarnvidsPlaybackUrl = (code: string) =>
     `https://morencius.com/embed/${code}`;
+  const getStreamwishPlaybackUrl = (code: string) =>
+    `https://streamwish.fun/e/${code}`;
 
   // Regla principal de `supported_hosts`:
-  // Los extractores propios requieren `supported_hosts == 1`, excepto FlyFile, DropLoad y EarnVids/VidHide que extraen HLS también con `supported_hosts == 0`.
+  // Los extractores propios requieren `supported_hosts == 1`, excepto FlyFile, DropLoad, EarnVids/VidHide y StreamWish que extraen HLS también con `supported_hosts == 0`.
   if (isSupportedHostFlag) {
     if (vidaraFilecode) {
       playerType = 'vidara';
     } else if (streamwishFilecode) {
       playerType = 'streamwish';
-      playbackUrl = `https://streamwish.fun/e/${streamwishFilecode}`;
+      playbackUrl = getStreamwishPlaybackUrl(streamwishFilecode);
     } else if (uqloadFilecode) {
       playerType = 'uqload';
       playbackUrl = `https://uqload.vc/e/${uqloadFilecode}`;
@@ -883,6 +885,9 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
   } else if (earnvidsFilecode) {
     playerType = 'earnvids';
     playbackUrl = getEarnvidsPlaybackUrl(earnvidsFilecode);
+  } else if (streamwishFilecode) {
+    playerType = 'streamwish';
+    playbackUrl = getStreamwishPlaybackUrl(streamwishFilecode);
   }
   // Rule 1: HLS (.m3u8 or hls == 1 when not a direct .mp4 file)
   else if (lowerLink.includes('.m3u8') || (isHlsFlag && !isDirectVideoFile)) {
@@ -923,11 +928,12 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     flyfileFilecode,
     mixdropFilecode,
     droploadFilecode,
-    // Los videos con `supported_hosts == 1`, FlyFile, DropLoad o EarnVids/VidHide requieren sesión iniciada
+    // Los videos con `supported_hosts == 1`, FlyFile, DropLoad, EarnVids/VidHide o StreamWish requieren sesión iniciada
     requiresAuth:
       isSupportedHostFlag ||
       playerType === 'flyfile' ||
       playerType === 'dropload' ||
-      playerType === 'earnvids',
+      playerType === 'earnvids' ||
+      playerType === 'streamwish',
   };
 }

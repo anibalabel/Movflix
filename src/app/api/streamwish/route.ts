@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUserFromRequest } from '@/lib/db';
+import {
+  EARNVIDS_USER_AGENT,
+  buildSignedManifestProxyUrl,
+} from '@/lib/earnvids-manifest';
 
-const BROWSER_USER_AGENT =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const BROWSER_USER_AGENT = EARNVIDS_USER_AGENT;
 
 function decodeDeanEdwardsMatch(
   rawPayload: string,
@@ -71,54 +74,79 @@ function extractM3u8AndMetaFromSource(
   source: string,
   originUrl: string
 ): {
-  streamingUrl: string | null;
+  hls4Url: string | null;
+  fallbackUrl: string | null;
   thumbnail: string | null;
 } {
-  let streamingUrl: string | null = null;
+  let hls4Url: string | null = null;
+  let fallbackUrl: string | null = null;
   let thumbnail: string | null = null;
 
-  // 1. Buscar en objeto `links = {"hls4": "...", "hls2": "..."}` o `file: "...m3u8..."`
-  const hls4Match = source.match(
-    /["']?hls4["']?\s*:\s*["'](https?:\/\/[^"']+\.m3u8[^"']*)["']/i
+  const normalized = source.replace(/\\\//g, '/');
+
+  // 1. hls4 puede venir relativo (/stream/.../master.m3u8) o absoluto; no está bloqueado por ASN
+  const hls4Match = normalized.match(
+    /["']?hls4["']?\s*:\s*["']([^"']+\.m3u8[^"']*)["']/i
   );
-  const hls2Match = source.match(
+  if (hls4Match?.[1]) {
+    try {
+      hls4Url = new URL(hls4Match[1], originUrl).toString();
+    } catch {
+      hls4Url = null;
+    }
+  }
+
+  const hls2Match = normalized.match(
     /["']?hls2["']?\s*:\s*["'](https?:\/\/[^"']+\.m3u8[^"']*)["']/i
   );
-  const fileMatch = source.match(
+  const fileMatch = normalized.match(
     /file\s*:\s*["'](https?:\/\/[^"']+\.m3u8[^"']*)["']/i
   );
-  const genericM3u8Match = source.match(
+  const genericM3u8Match = normalized.match(
     /(https?:\/\/[^\s"'<>\\]+\.m3u8[^\s"'<>\\]*)/i
   );
 
-  const rawM3u8 =
-    hls4Match?.[1] ||
-    hls2Match?.[1] ||
-    fileMatch?.[1] ||
-    genericM3u8Match?.[1] ||
-    null;
+  const rawFallback =
+    hls2Match?.[1] || fileMatch?.[1] || genericM3u8Match?.[1] || null;
 
-  if (rawM3u8) {
-    streamingUrl = rawM3u8;
+  if (rawFallback) {
+    fallbackUrl = rawFallback;
   } else {
-    // Algunas variantes usan rutas relativas `/stream/.../master.m3u8`
-    const relMatch = source.match(/["'](\/[^"']+\.m3u8[^"']*)["']/i);
+    const relMatch = normalized.match(/["'](\/[^"']+\.m3u8[^"']*)["']/i);
     if (relMatch?.[1]) {
       try {
-        streamingUrl = new URL(relMatch[1], originUrl).toString();
+        fallbackUrl = new URL(relMatch[1], originUrl).toString();
       } catch {
-        streamingUrl = null;
+        fallbackUrl = null;
       }
     }
   }
 
   // Extraer imagen/poster del reproductor si existe (`image: "https://..."`)
-  const imgMatch = source.match(/image\s*:\s*["'](https?:\/\/[^"']+)["']/i);
+  const imgMatch = normalized.match(
+    /(?:image|poster)\s*:\s*["'](https?:\/\/[^"']+)["']/i
+  );
   if (imgMatch?.[1]) {
     thumbnail = imgMatch[1];
   }
 
-  return { streamingUrl, thumbnail };
+  return { hls4Url, fallbackUrl, thumbnail };
+}
+
+async function isReachableManifest(url: string, referer: string): Promise<boolean> {
+  try {
+    const res = await fetch(url, {
+      method: 'HEAD',
+      headers: {
+        'User-Agent': BROWSER_USER_AGENT,
+        Referer: referer,
+      },
+      cache: 'no-store',
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 async function fetchAndExtractFromEmbedUrl(embedUrl: string) {
@@ -135,34 +163,48 @@ async function fetchAndExtractFromEmbedUrl(embedUrl: string) {
     cache: 'no-store',
   });
 
+  const finalUrl = response.url || embedUrl;
   if (!response.ok) {
-    return { streamingUrl: null, thumbnail: null };
+    return { streamingUrl: null, thumbnail: null, finalUrl };
   }
 
   const html = await response.text();
+  const blocksToScan = [...unpackAllDeanEdwards(html), html];
 
-  // Forma A: Buscar directamente en el HTML en texto plano
-  let { streamingUrl, thumbnail } = extractM3u8AndMetaFromSource(
-    html,
-    response.url || embedUrl
-  );
+  let hls4Url: string | null = null;
+  let fallbackUrl: string | null = null;
+  let thumbnail: string | null = null;
 
-  // Forma B: Si no está en texto plano, desempaquetar el bloque eval(function(p,a,c,k,e,d)...)
-  if (!streamingUrl) {
-    const unpacked = unpackDeanEdwards(html);
-    if (unpacked) {
-      const extracted = extractM3u8AndMetaFromSource(
-        unpacked,
-        response.url || embedUrl
-      );
-      streamingUrl = extracted.streamingUrl;
-      if (extracted.thumbnail) {
-        thumbnail = extracted.thumbnail;
-      }
+  for (const block of blocksToScan) {
+    const extracted = extractM3u8AndMetaFromSource(block, finalUrl);
+    if (extracted.thumbnail && !thumbnail) {
+      thumbnail = extracted.thumbnail;
+    }
+    if (extracted.hls4Url && !hls4Url) {
+      hls4Url = extracted.hls4Url;
+    }
+    if (extracted.fallbackUrl && !fallbackUrl) {
+      fallbackUrl = extracted.fallbackUrl;
+    }
+    if (hls4Url) break;
+  }
+
+  let streamingUrl: string | null = null;
+  if (hls4Url) {
+    const embedHostOrigin = new URL(finalUrl).origin;
+    const hls4Origin = new URL(hls4Url).origin;
+    if (hls4Origin !== embedHostOrigin) {
+      streamingUrl = hls4Url;
+    } else if (await isReachableManifest(hls4Url, finalUrl)) {
+      streamingUrl = buildSignedManifestProxyUrl(hls4Url, finalUrl);
     }
   }
 
-  return { streamingUrl, thumbnail };
+  if (!streamingUrl && fallbackUrl) {
+    streamingUrl = fallbackUrl;
+  }
+
+  return { streamingUrl, thumbnail, finalUrl };
 }
 
 export async function resolveStreamWishUrl(
@@ -183,31 +225,46 @@ export async function resolveStreamWishUrl(
     ? `https://streamwish.fun/e/${filecode}`
     : (targetUrl || '').trim();
 
-  // 1. Intentar primero desde el dominio activo principal https://streamwish.fun/e/{filecode}
-  let { streamingUrl, thumbnail } = await fetchAndExtractFromEmbedUrl(
-    canonicalEmbedUrl
-  );
+  const candidateUrls: string[] = [];
+  const pushUnique = (u?: string) => {
+    const clean = (u || '').trim();
+    if (clean && !candidateUrls.includes(clean)) {
+      candidateUrls.push(clean);
+    }
+  };
 
-  // 2. Si no se encontró y la URL original era de otro espejo, intentar con la URL original
-  if (
-    !streamingUrl &&
-    targetUrl &&
-    targetUrl.trim() !== '' &&
-    targetUrl.trim() !== canonicalEmbedUrl
-  ) {
-    const fallbackResult = await fetchAndExtractFromEmbedUrl(targetUrl.trim());
-    streamingUrl = fallbackResult.streamingUrl;
-    if (fallbackResult.thumbnail) {
-      thumbnail = fallbackResult.thumbnail;
+  pushUnique(canonicalEmbedUrl);
+  if (filecode) {
+    pushUnique(`https://asnwish.com/e/${filecode}`);
+  }
+  pushUnique(targetUrl);
+
+  let streamingUrl: string | null = null;
+  let thumbnail: string | null = null;
+  let usedEmbed = canonicalEmbedUrl;
+
+  for (const candidate of candidateUrls) {
+    try {
+      const res = await fetchAndExtractFromEmbedUrl(candidate);
+      if (res.thumbnail && !thumbnail) {
+        thumbnail = res.thumbnail;
+      }
+      if (res.streamingUrl) {
+        streamingUrl = res.streamingUrl;
+        usedEmbed = res.finalUrl || candidate;
+        break;
+      }
+    } catch {
+      // Continuar con el siguiente espejo
     }
   }
 
   return {
     filecode: filecode || null,
-    embed_url: canonicalEmbedUrl,
+    embed_url: usedEmbed,
     streaming_url: streamingUrl,
     thumbnail,
-    fallback_embed: canonicalEmbedUrl,
+    fallback_embed: canonicalEmbedUrl || usedEmbed,
   };
 }
 
