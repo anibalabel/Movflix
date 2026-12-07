@@ -218,6 +218,18 @@
       "namedRegex": "^/api/media/comments(?:/)?$"
     },
     {
+      "page": "/api/mixdrop",
+      "regex": "^/api/mixdrop(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/mixdrop(?:/)?$"
+    },
+    {
+      "page": "/api/mixdrop/stream",
+      "regex": "^/api/mixdrop/stream(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/mixdrop/stream(?:/)?$"
+    },
+    {
       "page": "/api/movie-requests",
       "regex": "^/api/movie\\-requests(?:/)?$",
       "routeKeys": {},

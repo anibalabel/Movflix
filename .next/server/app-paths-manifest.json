@@ -28,7 +28,6 @@
   "/api/plans/route": "app/api/plans/route.js",
   "/api/setup/route": "app/api/setup/route.js",
   "/api/streamtape/route": "app/api/streamtape/route.js",
-  "/api/streamtape/stream/route": "app/api/streamtape/stream/route.js",
   "/api/streamwish/route": "app/api/streamwish/route.js",
   "/api/suggest/[code]/route": "app/api/suggest/[code]/route.js",
   "/api/suggest/route": "app/api/suggest/route.js",
@@ -38,7 +37,10 @@
   "/auth/google/callback/route": "app/auth/google/callback/route.js",
   "/icon.png/route": "app/icon.png/route.js",
   "/api/media/[type]/[id]/route": "app/api/media/[type]/[id]/route.js",
+  "/api/mixdrop/stream/route": "app/api/mixdrop/stream/route.js",
   "/api/auth/google/route": "app/api/auth/google/route.js",
+  "/api/mixdrop/route": "app/api/mixdrop/route.js",
+  "/api/streamtape/stream/route": "app/api/streamtape/stream/route.js",
   "/api/stats/route": "app/api/stats/route.js",
   "/apps/page": "app/apps/page.js",
   "/catalog/page": "app/catalog/page.js",
@@ -46,7 +48,7 @@
   "/page": "app/page.js",
   "/contact/page": "app/contact/page.js",
   "/privacy-policy/page": "app/privacy-policy/page.js",
-  "/terms-and-conditions/page": "app/terms-and-conditions/page.js",
   "/setup/page": "app/setup/page.js",
+  "/terms-and-conditions/page": "app/terms-and-conditions/page.js",
   "/watch/[type]/[id]/page": "app/watch/[type]/[id]/page.js"
 }

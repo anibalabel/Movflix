@@ -44,7 +44,8 @@ const DIRECT_EXTRACTORS: Record<
   | 'earnvids'
   | 'streamtape'
   | 'vidsonic'
-  | 'flyfile',
+  | 'flyfile'
+  | 'mixdrop',
   {
     endpoint: string;
     getFilecode: (video: NormalizedVideoLink) => string | null;
@@ -84,6 +85,11 @@ const DIRECT_EXTRACTORS: Record<
   flyfile: {
     endpoint: '/api/flyfile',
     getFilecode: (v) => v.flyfileFilecode,
+    sendUrl: true,
+  },
+  mixdrop: {
+    endpoint: '/api/mixdrop',
+    getFilecode: (v) => v.mixdropFilecode,
     sendUrl: true,
   },
 };

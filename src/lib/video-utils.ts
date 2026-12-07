@@ -28,6 +28,7 @@ export interface NormalizedVideoLink extends RawVideoLink {
     | 'streamtape'
     | 'vidsonic'
     | 'flyfile'
+    | 'mixdrop'
     | 'hls'
     | 'mp4'
     | 'youtube'
@@ -40,6 +41,7 @@ export interface NormalizedVideoLink extends RawVideoLink {
   streamtapeFilecode: string | null;
   vidsonicFilecode: string | null;
   flyfileFilecode: string | null;
+  mixdropFilecode: string | null;
   requiresAuth: boolean;
 }
 
@@ -88,6 +90,14 @@ const STREAMWISH_HOST_KEYWORDS = [
   'streamhg',
 ];
 
+const MIXDROP_HOST_KEYWORDS = [
+  'mixdrop',
+  'mxdrop',
+  'mdy48tn97',
+  'mdfx9dc8n',
+  'mdzsmutpcvykb',
+];
+
 const KNOWN_SERVERS: Record<string, string> = {
   vidara: 'Vidara',
   streamwish: 'StreamWish',
@@ -111,6 +121,10 @@ const KNOWN_SERVERS: Record<string, string> = {
   voe: 'VOE',
   uqload: 'Uqload',
   mixdrop: 'MixDrop',
+  mxdrop: 'MixDrop',
+  mdy48tn97: 'MixDrop',
+  mdfx9dc8n: 'MixDrop',
+  mdzsmutpcvykb: 'MixDrop',
   dropload: 'DropLoad',
   dr0pstream: 'DropLoad',
   player4me: 'Player4Me',
@@ -574,6 +588,55 @@ export function buildFlyfileMasterUrl(payload: unknown): string | null {
 }
 
 /**
+ * Extrae el filecode de MixDrop o de sus dominios espejo
+ * (ej. https://mixdrop.ps/e/z11kz3kdb37w1x -> "z11kz3kdb37w1x")
+ */
+export function extractMixdropFilecode(
+  link: string,
+  rawServer?: string | null,
+  rawHeader?: string | null
+): string | null {
+  const trimmed = (link || '').trim();
+  if (!trimmed) return null;
+
+  let isMixdropDomain = false;
+  try {
+    const url = new URL(trimmed);
+    const host = url.hostname.toLowerCase();
+    if (MIXDROP_HOST_KEYWORDS.some((kw) => host.includes(kw))) {
+      isMixdropDomain = true;
+    }
+  } catch {
+    // ignore
+  }
+
+  const meta = `${rawHeader || ''} ${rawServer || ''}`.toLowerCase();
+  const isMixdropMeta = MIXDROP_HOST_KEYWORDS.some((kw) => meta.includes(kw));
+  if (!isMixdropDomain && !isMixdropMeta) {
+    return null;
+  }
+
+  const generic = new Set(['e', 'f', 'v', 'embed', 'd']);
+  const pathMatch = trimmed.match(/\/(?:e|f|v|embed|d)\/([a-zA-Z0-9_-]+)/i);
+  if (pathMatch?.[1] && !generic.has(pathMatch[1].toLowerCase())) {
+    return pathMatch[1];
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    const segments = parsed.pathname.split('/').filter(Boolean);
+    const last = segments[segments.length - 1] || '';
+    if (last && !generic.has(last.toLowerCase()) && /^[a-zA-Z0-9_-]+$/.test(last)) {
+      return last;
+    }
+  } catch {
+    // ignore
+  }
+
+  return null;
+}
+
+/**
  * Normaliza enlaces de servidores embed como Vidara que en la BD vienen con `/v/`
  * (ej. https://vidara.so/v/qo1LOLLEEEw3i -> https://vidara.so/e/qo1LOLLEEEw3i)
  */
@@ -604,6 +667,11 @@ export function normalizeEmbedPlaybackUrl(
   // Migrar enlaces antiguos de vidsonic.org al dominio activo vidsonic.net
   if (link.toLowerCase().includes('vidsonic.org')) {
     return link.replace(/vidsonic\.org/gi, 'vidsonic.net');
+  }
+
+  // Normalizar enlaces /f/ de MixDrop a /e/ para embeds válidos
+  if (MIXDROP_HOST_KEYWORDS.some((kw) => combinedMeta.includes(kw))) {
+    return link.replace(/\/f\/([^/?#]+)/i, '/e/$1');
   }
 
   return link;
@@ -643,6 +711,11 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     video.server,
     video.header
   );
+  const mixdropFilecode = extractMixdropFilecode(
+    rawLink,
+    video.server,
+    video.header
+  );
 
   const isHlsFlag = Number(video.hls) === 1;
   const isYoutubeFlag = Number(video.youtubelink) === 1;
@@ -669,6 +742,7 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     | 'streamtape'
     | 'vidsonic'
     | 'flyfile'
+    | 'mixdrop'
     | 'hls'
     | 'mp4'
     | 'youtube'
@@ -703,6 +777,11 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     } else if (flyfileFilecode) {
       playerType = 'flyfile';
       playbackUrl = getFlyfilePlaybackUrl(flyfileFilecode);
+    } else if (mixdropFilecode) {
+      playerType = 'mixdrop';
+      playbackUrl = link.startsWith('http')
+        ? link
+        : `https://mixdrop.ps/e/${mixdropFilecode}`;
     } else {
       playerType = 'embed';
     }
@@ -747,6 +826,7 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     streamtapeFilecode,
     vidsonicFilecode,
     flyfileFilecode,
+    mixdropFilecode,
     // Los videos con `supported_hosts == 1` (y FlyFile en cualquier modo) requieren sesión iniciada
     requiresAuth: isSupportedHostFlag || playerType === 'flyfile',
   };

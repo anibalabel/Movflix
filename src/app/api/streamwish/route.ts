@@ -4,21 +4,15 @@ import { getSessionUserFromRequest } from '@/lib/db';
 const BROWSER_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-/**
- * Desempaqueta bloques ofuscados con Dean Edwards Packer:
- * eval(function(p,a,c,k,e,d){while(c--)if(k[c])p=p.replace(new RegExp('\\b'+c.toString(a)+'\\b','g'),k[c]);return p}('...',36,507,'...'.split('|')))
- * Funciona 100% en puro JavaScript (compatible con Cloudflare Workers donde eval() está bloqueado).
- */
-export function unpackDeanEdwards(html: string): string | null {
-  const packedRegex =
-    /eval\(function\(p,a,c,k,e,d\)\{[\s\S]*?\}\('([\s\S]*?)',\s*(\d+),\s*(\d+),\s*'([\s\S]*?)'\.split\('\|'\)\)\)/i;
-  const match = html.match(packedRegex);
-  if (!match) return null;
-
-  let payload = match[1].replace(/\\'/g, "'").replace(/\\\\/g, '\\');
-  const radix = parseInt(match[2], 10);
-  let count = parseInt(match[3], 10);
-  const symtab = match[4].split('|');
+function decodeDeanEdwardsMatch(
+  rawPayload: string,
+  radix: number,
+  countInput: number,
+  rawSymtab: string
+): string {
+  let payload = rawPayload.replace(/\\'/g, "'").replace(/\\\\/g, '\\');
+  let count = countInput;
+  const symtab = rawSymtab.split('|');
 
   const encodeBase = (num: number, base: number): string => {
     if (base <= 36) return num.toString(base);
@@ -41,6 +35,36 @@ export function unpackDeanEdwards(html: string): string | null {
   }
 
   return payload;
+}
+
+/**
+ * Desempaqueta todos los bloques ofuscados con Dean Edwards Packer presentes en el HTML
+ * (soporta variantes con o sin argumentos finales `,0,{}`).
+ */
+export function unpackAllDeanEdwards(html: string): string[] {
+  const packedRegex =
+    /eval\(function\(p,a,c,k,e,d\)\{[\s\S]*?\}\('((?:\\.|[^'\\])*)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'((?:\\.|[^'\\])*)'\.split\('\|'\)(?:\s*,\s*\d+\s*,\s*\{\s*\})?\s*\)\s*\)/gi;
+  const results: string[] = [];
+  for (const match of html.matchAll(packedRegex)) {
+    results.push(
+      decodeDeanEdwardsMatch(
+        match[1],
+        parseInt(match[2], 10),
+        parseInt(match[3], 10),
+        match[4]
+      )
+    );
+  }
+  return results;
+}
+
+/**
+ * Desempaqueta el primer bloque ofuscado con Dean Edwards Packer.
+ * Funciona 100% en puro JavaScript (compatible con Cloudflare Workers donde eval() está bloqueado).
+ */
+export function unpackDeanEdwards(html: string): string | null {
+  const unpacked = unpackAllDeanEdwards(html);
+  return unpacked[0] ?? null;
 }
 
 function extractM3u8AndMetaFromSource(
