@@ -835,9 +835,11 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     /\/(?:e\/|embed-)/i.test(link)
       ? link
       : `https://dr0pstream.com/e/${code}`;
+  const getEarnvidsPlaybackUrl = (code: string) =>
+    `https://morencius.com/embed/${code}`;
 
   // Regla principal de `supported_hosts`:
-  // Los extractores propios requieren `supported_hosts == 1`, excepto FlyFile y DropLoad que extraen HLS también con `supported_hosts == 0`.
+  // Los extractores propios requieren `supported_hosts == 1`, excepto FlyFile, DropLoad y EarnVids/VidHide que extraen HLS también con `supported_hosts == 0`.
   if (isSupportedHostFlag) {
     if (vidaraFilecode) {
       playerType = 'vidara';
@@ -849,7 +851,7 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
       playbackUrl = `https://uqload.vc/e/${uqloadFilecode}`;
     } else if (earnvidsFilecode) {
       playerType = 'earnvids';
-      playbackUrl = `https://morencius.com/embed/${earnvidsFilecode}`;
+      playbackUrl = getEarnvidsPlaybackUrl(earnvidsFilecode);
     } else if (streamtapeFilecode) {
       playerType = 'streamtape';
       playbackUrl = `https://streamtape.com/e/${streamtapeFilecode}`;
@@ -878,6 +880,9 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
   } else if (droploadFilecode) {
     playerType = 'dropload';
     playbackUrl = getDroploadPlaybackUrl(droploadFilecode);
+  } else if (earnvidsFilecode) {
+    playerType = 'earnvids';
+    playbackUrl = getEarnvidsPlaybackUrl(earnvidsFilecode);
   }
   // Rule 1: HLS (.m3u8 or hls == 1 when not a direct .mp4 file)
   else if (lowerLink.includes('.m3u8') || (isHlsFlag && !isDirectVideoFile)) {
@@ -918,10 +923,11 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     flyfileFilecode,
     mixdropFilecode,
     droploadFilecode,
-    // Los videos con `supported_hosts == 1`, FlyFile o DropLoad requieren sesión iniciada
+    // Los videos con `supported_hosts == 1`, FlyFile, DropLoad o EarnVids/VidHide requieren sesión iniciada
     requiresAuth:
       isSupportedHostFlag ||
       playerType === 'flyfile' ||
-      playerType === 'dropload',
+      playerType === 'dropload' ||
+      playerType === 'earnvids',
   };
 }

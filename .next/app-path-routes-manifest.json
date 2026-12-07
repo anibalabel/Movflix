@@ -37,12 +37,11 @@
   "/api/vidsonic/route": "/api/vidsonic",
   "/auth/google/callback/route": "/auth/google/callback",
   "/icon.png/route": "/icon.png",
-  "/api/auth/google/route": "/api/auth/google",
-  "/api/media/[type]/[id]/route": "/api/media/[type]/[id]",
-  "/api/mixdrop/stream/route": "/api/mixdrop/stream",
   "/api/mixdrop/route": "/api/mixdrop",
   "/api/stats/route": "/api/stats",
   "/api/streamtape/stream/route": "/api/streamtape/stream",
+  "/api/auth/google/route": "/api/auth/google",
+  "/api/mixdrop/stream/route": "/api/mixdrop/stream",
   "/apps/page": "/apps",
   "/catalog/page": "/catalog",
   "/dashboard/page": "/dashboard",
@@ -50,6 +49,7 @@
   "/contact/page": "/contact",
   "/privacy-policy/page": "/privacy-policy",
   "/terms-and-conditions/page": "/terms-and-conditions",
+  "/watch/[type]/[id]/page": "/watch/[type]/[id]",
   "/setup/page": "/setup",
-  "/watch/[type]/[id]/page": "/watch/[type]/[id]"
+  "/api/media/[type]/[id]/route": "/api/media/[type]/[id]"
 }
