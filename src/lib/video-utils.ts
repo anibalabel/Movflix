@@ -487,7 +487,8 @@ export function extractVidsonicFilecode(
 }
 
 /**
- * Extrae el filecode de FlyFile (ej. https://flyf.lat/v/eexZHl8yJ5flFcX -> "eexZHl8yJ5flFcX")
+ * Extrae el filecode de FlyFile soportando rutas `/v/`, `/e/` y `/embed/`
+ * (ej. https://flyf.lat/v/eexZHl8yJ5flFcX, https://flyf.lat/e/..., https://flyf.lat/embed/YUTnU0OrhJJP7eA)
  */
 export function extractFlyfileFilecode(
   link: string,
@@ -674,8 +675,11 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     | 'embed' = 'embed';
   let playbackUrl = link;
 
+  const getFlyfilePlaybackUrl = (code: string) =>
+    link.startsWith('http') ? link : `https://flyf.lat/embed/${code}`;
+
   // Regla principal de `supported_hosts`:
-  // Solo si `supported_hosts == 1` está activo intentamos usar los extractores propios implementados.
+  // Los extractores propios requieren `supported_hosts == 1`, excepto FlyFile que extrae HLS también con `supported_hosts == 0`.
   if (isSupportedHostFlag) {
     if (vidaraFilecode) {
       playerType = 'vidara';
@@ -698,12 +702,13 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
         : `https://vidsonic.net/e/${vidsonicFilecode}`;
     } else if (flyfileFilecode) {
       playerType = 'flyfile';
-      playbackUrl = link.startsWith('http')
-        ? link
-        : `https://flyf.lat/v/${flyfileFilecode}`;
+      playbackUrl = getFlyfilePlaybackUrl(flyfileFilecode);
     } else {
       playerType = 'embed';
     }
+  } else if (flyfileFilecode) {
+    playerType = 'flyfile';
+    playbackUrl = getFlyfilePlaybackUrl(flyfileFilecode);
   }
   // Rule 1: HLS (.m3u8 or hls == 1 when not a direct .mp4 file)
   else if (lowerLink.includes('.m3u8') || (isHlsFlag && !isDirectVideoFile)) {
@@ -742,7 +747,7 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     streamtapeFilecode,
     vidsonicFilecode,
     flyfileFilecode,
-    // Los videos con `supported_hosts == 1` requieren que el usuario esté registrado y logueado
-    requiresAuth: isSupportedHostFlag,
+    // Los videos con `supported_hosts == 1` (y FlyFile en cualquier modo) requieren sesión iniciada
+    requiresAuth: isSupportedHostFlag || playerType === 'flyfile',
   };
 }

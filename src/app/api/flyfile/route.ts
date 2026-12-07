@@ -53,7 +53,7 @@ async function resolveFlyfileUrl(targetUrl?: string, rawFilecode?: string) {
     targetUrl && /^https?:\/\//i.test(targetUrl.trim())
       ? targetUrl.trim()
       : filecode
-      ? `https://flyf.lat/v/${filecode}`
+      ? `https://flyf.lat/embed/${filecode}`
       : '';
 
   if (!filecode) {
