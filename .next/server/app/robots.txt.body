@@ -1,0 +1,13 @@
+User-Agent: *
+Allow: /
+Disallow: /setup
+Disallow: /dashboard
+Disallow: /auth/
+Disallow: /api/admin/
+Disallow: /api/setup
+Disallow: /api/auth/
+Disallow: /api/favorites
+Disallow: /api/movie-requests
+Disallow: /api/plans
+
+Sitemap: https://movflix.live/sitemap.xml

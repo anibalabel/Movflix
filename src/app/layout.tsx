@@ -4,10 +4,60 @@ import Navbar from '@/components/Navbar';
 import Link from 'next/link';
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://movflix.live'),
   title: 'MovFlix Streaming — Películas, Series y Animes Online HD',
   description:
     'Disfruta de películas, series y animes en Español Latino, Castellano y Subtitulado en MovFlix.',
+  applicationName: 'MovFlix',
+  keywords: [
+    'MovFlix',
+    'movflix.live',
+    'películas online',
+    'series online',
+    'anime online',
+    'español latino',
+    'castellano',
+  ],
+  openGraph: {
+    type: 'website',
+    locale: 'es_ES',
+    url: 'https://movflix.live',
+    siteName: 'MovFlix',
+    title: 'MovFlix Streaming — Películas, Series y Animes Online HD',
+    description:
+      'Disfruta de películas, series y animes en Español Latino, Castellano y Subtitulado en MovFlix.',
+    images: [
+      {
+        url: '/logo.png',
+        alt: 'MovFlix',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'MovFlix Streaming — Películas, Series y Animes Online HD',
+    description:
+      'Disfruta de películas, series y animes en Español Latino, Castellano y Subtitulado en MovFlix.',
+    images: ['/logo.png'],
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
   referrer: 'no-referrer',
+};
+
+const WEBSITE_JSON_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: 'MovFlix',
+  alternateName: 'MovFlix Streaming',
+  url: 'https://movflix.live',
+  potentialAction: {
+    '@type': 'SearchAction',
+    target: 'https://movflix.live/catalog?q={search_term_string}',
+    'query-input': 'required name=search_term_string',
+  },
 };
 
 export default function RootLayout({
@@ -17,10 +67,11 @@ export default function RootLayout({
 }) {
   return (
     <html lang="es" className="dark">
-      <head>
-        <meta name="referrer" content="no-referrer" />
-      </head>
       <body className="min-h-screen flex flex-col bg-zinc-950 text-zinc-100 antialiased selection:bg-red-600 selection:text-white">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(WEBSITE_JSON_LD) }}
+        />
         <Navbar />
         <main className="flex-1">{children}</main>
         <footer className="border-t border-zinc-900 bg-zinc-950/90 py-10 mt-16">

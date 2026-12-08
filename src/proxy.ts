@@ -35,6 +35,25 @@ export function proxy(request: NextRequest) {
     });
   }
 
+  // Redirigir www.movflix.live al dominio canónico https://movflix.live (sin usar request.url interno localhost:3000)
+  const rawHost = (
+    request.headers.get('x-forwarded-host') ||
+    request.headers.get('host') ||
+    ''
+  )
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const hostWithoutPort = rawHost.split(':')[0];
+
+  if (hostWithoutPort === 'www.movflix.live') {
+    const targetUrl = new URL(
+      `${request.nextUrl.pathname}${request.nextUrl.search}`,
+      'https://movflix.live'
+    );
+    return NextResponse.redirect(targetUrl, 308);
+  }
+
   return NextResponse.next();
 }
 

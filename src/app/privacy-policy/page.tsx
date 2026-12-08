@@ -15,6 +15,9 @@ export const metadata: Metadata = {
   title: 'Política de Privacidad (Privacy Policy) — MovFlix',
   description:
     'Política de Privacidad y condiciones de uso del servicio de entretenimiento MovFlix.',
+  alternates: {
+    canonical: '/privacy-policy',
+  },
 };
 
 export default function PrivacyPolicyPage() {

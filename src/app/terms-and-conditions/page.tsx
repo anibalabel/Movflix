@@ -16,6 +16,9 @@ export const metadata: Metadata = {
   title: 'Términos y Condiciones (Terms and Conditions) — MovFlix',
   description:
     'Términos y Condiciones de uso de la plataforma de entretenimiento y streaming MovFlix.',
+  alternates: {
+    canonical: '/terms-and-conditions',
+  },
 };
 
 export default function TermsAndConditionsPage() {

@@ -7,6 +7,9 @@ export const metadata: Metadata = {
   title: 'Contacto y Soporte (Contact Us) — MovFlix',
   description:
     'Ponte en contacto con el equipo de soporte de MovFlix para reportes técnicos, sugerencias o consultas legales.',
+  alternates: {
+    canonical: '/contact',
+  },
 };
 
 export default function ContactPage() {
