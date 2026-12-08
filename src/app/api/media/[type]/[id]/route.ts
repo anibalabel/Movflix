@@ -1,19 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withDb, normalizeImageUrl, TMDB_API_KEY } from '@/lib/db';
 import { classifyVideoLink, RawVideoLink } from '@/lib/video-utils';
+import {
+  decodeMediaToken,
+  encodeMediaToken,
+  buildMediaWatchParam,
+  PublicMediaType,
+} from '@/lib/media-id';
 import { RowDataPacket } from 'mysql2';
 
 export async function GET(
-  request: NextRequest,
+  _request: NextRequest,
   context: { params: Promise<{ type: string; id: string }> }
 ) {
   try {
     const { type, id } = await context.params;
-    const { searchParams } = new URL(request.url);
-    const byTmdb = searchParams.get('by') === 'tmdb';
 
     if (!['movies', 'series', 'animes'].includes(type)) {
       return NextResponse.json({ error: 'Tipo de contenido inválido' }, { status: 400 });
+    }
+
+    const mediaType = type as PublicMediaType;
+    const decodedId = decodeMediaToken(mediaType, id);
+    if (!decodedId) {
+      return NextResponse.json(
+        { success: false, error: 'Contenido no encontrado' },
+        { status: 404 }
+      );
     }
 
     const tableMap = {
@@ -43,13 +56,12 @@ export async function GET(
       },
     } as const;
 
-    const cfg = tableMap[type as 'movies' | 'series' | 'animes'];
-    const lookupCol = byTmdb ? 'tmdb_id' : 'id';
+    const cfg = tableMap[mediaType];
 
     return await withDb(async (conn) => {
       const [rows] = await conn.query<RowDataPacket[]>(
-        `SELECT * FROM ${cfg.table} WHERE ${lookupCol} = ? LIMIT 1`,
-        [id]
+        `SELECT * FROM ${cfg.table} WHERE id = ? AND active = 1 LIMIT 1`,
+        [decodedId]
       );
 
       if (!rows || rows.length === 0) {
@@ -231,21 +243,27 @@ export async function GET(
         [itemId]
       );
 
-      const related = relatedRows.map((r) => ({
-        id: r.id,
-        tmdb_id: r.tmdb_id,
-        title: r.title || 'Sin título',
-        poster_path: normalizeImageUrl(r.poster_path, 'w500'),
-        backdrop_path: normalizeImageUrl(r.backdrop_path, 'original'),
-        vote_average: Number(r.vote_average || 0),
-        release_date: r.release_date || null,
-        mediaType: type,
-      }));
+      const related = relatedRows.map((r) => {
+        const relId = Number(r.id);
+        const relTitle = r.title || 'Sin título';
+        return {
+          id: encodeMediaToken(mediaType, relId),
+          watch_slug: buildMediaWatchParam(mediaType, relId, relTitle),
+          tmdb_id: r.tmdb_id,
+          title: relTitle,
+          poster_path: normalizeImageUrl(r.poster_path, 'w500'),
+          backdrop_path: normalizeImageUrl(r.backdrop_path, 'original'),
+          vote_average: Number(r.vote_average || 0),
+          release_date: r.release_date || null,
+          mediaType,
+        };
+      });
 
       return NextResponse.json({
         success: true,
         data: {
-          id: itemId,
+          id: encodeMediaToken(mediaType, Number(itemId)),
+          watch_slug: buildMediaWatchParam(mediaType, Number(itemId), title),
           tmdb_id: rawItem.tmdb_id,
           title,
           original_name: rawItem.original_name || '',

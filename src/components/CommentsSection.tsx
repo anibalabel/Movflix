@@ -27,7 +27,7 @@ export interface CommentItem {
 }
 
 interface CommentsSectionProps {
-  mediaId: number;
+  mediaId: string | number;
   mediaType: string; // 'movies' | 'series' | 'animes'
 }
 
@@ -51,7 +51,9 @@ export default function CommentsSection({
       const [meRes, commentsRes] = await Promise.all([
         fetch('/api/auth/me'),
         fetch(
-          `/api/media/comments?media_id=${mediaId}&media_type=${encodeURIComponent(
+          `/api/media/comments?media_id=${encodeURIComponent(
+            String(mediaId)
+          )}&media_type=${encodeURIComponent(
             mediaType
           )}`
         ),

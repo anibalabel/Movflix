@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withDb, normalizeImageUrl, normalizeAvatarUrl } from '@/lib/db';
+import {
+  encodeMediaToken,
+  decodeMediaToken,
+  buildMediaWatchParam,
+} from '@/lib/media-id';
 import { RowDataPacket } from 'mysql2';
 
 function getSessionUser(request: NextRequest): { id: number; name: string; email: string; role: string } | null {
@@ -128,10 +133,13 @@ export async function GET(request: NextRequest) {
         }
 
         if (item) {
+          const numericId = Number(item.id);
+          const title = item.title || 'Sin título';
           items.push({
-            id: Number(item.id),
+            id: encodeMediaToken(mediaType, numericId),
+            watch_slug: buildMediaWatchParam(mediaType, numericId, title),
             tmdb_id: item.tmdb_id,
-            title: item.title || 'Sin título',
+            title,
             overview: item.overview || '',
             poster_path: normalizeImageUrl(item.poster_path, 'w500'),
             backdrop_path: normalizeImageUrl(item.backdrop_path, 'original'),
@@ -178,7 +186,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const mediaType = String(body.mediaType || 'movies');
-    const mediaId = Number(body.mediaId);
+    const mediaId = decodeMediaToken(mediaType, String(body.mediaId || ''));
 
     if (!mediaId) {
       return NextResponse.json(

@@ -193,7 +193,7 @@ export default function HomePage() {
 
               <div className="pt-2 flex flex-wrap items-center gap-3">
                 <Link
-                  href={`/watch/${activeHero.mediaType}/${activeHero.id}`}
+                  href={`/watch/${activeHero.mediaType}/${activeHero.watch_slug || activeHero.id}`}
                   className="flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-sm shadow-xl shadow-red-600/30 transition transform hover:scale-[1.02]"
                 >
                   <Play className="w-5 h-5 fill-white" />

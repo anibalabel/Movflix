@@ -129,7 +129,7 @@ export default function UserDashboardPage() {
 
   const handleRemoveFavorite = async (
     mediaType: 'movies' | 'series' | 'animes',
-    mediaId: number
+    mediaId: string | number
   ) => {
     try {
       const res = await fetch('/api/favorites', {

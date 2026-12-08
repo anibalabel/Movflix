@@ -39,7 +39,8 @@ interface UserMovieRequest {
   vote_average: number;
   user_notes: string | null;
   admin_notes: string | null;
-  created_media_id: number | null;
+  created_media_id: string | number | null;
+  watch_slug?: string | null;
   requested_at: string;
 }
 
@@ -572,7 +573,7 @@ export default function RequestsAndSuggestionsPanel() {
                         )}
                         {req.status === 'approved' && req.created_media_id && (
                           <Link
-                            href={`/watch/${watchPath}/${req.created_media_id}`}
+                            href={`/watch/${watchPath}/${req.watch_slug || req.created_media_id}`}
                             className="inline-block text-xs font-bold text-red-400 hover:text-red-300 hover:underline pt-0.5"
                           >
                             Ver ahora en MovFlix →

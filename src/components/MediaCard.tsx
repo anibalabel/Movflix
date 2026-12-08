@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { Play, Star, Film, Tv, Sparkles } from 'lucide-react';
 
 export interface MediaItemSummary {
-  id: number;
+  id: string | number;
+  watch_slug?: string;
   tmdb_id?: number;
   title: string;
   overview?: string;
@@ -35,7 +36,7 @@ export default function MediaCard({ item }: { item: MediaItemSummary }) {
 
   return (
     <Link
-      href={`/watch/${item.mediaType}/${item.id}`}
+      href={`/watch/${item.mediaType}/${item.watch_slug || item.id}`}
       className="group relative flex flex-col rounded-2xl overflow-hidden bg-zinc-900/70 border border-zinc-800/80 hover:border-red-500/60 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-red-950/20"
     >
       {/* Poster Container */}

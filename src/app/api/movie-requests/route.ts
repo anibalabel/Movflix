@@ -5,6 +5,11 @@ import {
   TMDB_API_KEY,
   normalizeImageUrl,
 } from '@/lib/db';
+import {
+  encodeMediaToken,
+  buildMediaWatchParam,
+  normalizePublicMediaType,
+} from '@/lib/media-id';
 import { RowDataPacket } from 'mysql2/promise';
 export { POST } from '@/app/api/movie-requests/submit/route';
 
@@ -64,24 +69,37 @@ export async function GET(request: NextRequest) {
         [sessionUser.id]
       );
 
-      const data = rows.map((r) => ({
-        id: Number(r.id),
-        user_id: Number(r.user_id),
-        movie_imdb_id: r.movie_imdb_id,
-        tmdb_id: r.tmdb_id ? Number(r.tmdb_id) : null,
-        type: r.type || 'movie',
-        status: r.status || 'pending',
-        request_title: r.request_title || `TMDB #${r.tmdb_id || r.movie_imdb_id}`,
-        poster_path: normalizeImageUrl(r.poster_path, 'w500'),
-        backdrop_path: normalizeImageUrl(r.backdrop_path, 'original'),
-        release_date: r.release_date,
-        vote_average: Number(r.vote_average || 0),
-        user_notes: r.user_notes || null,
-        admin_notes: r.admin_notes || null,
-        created_media_id: r.created_media_id ? Number(r.created_media_id) : null,
-        requested_at: r.requested_at || r.created_at,
-        processed_at: r.processed_at || null,
-      }));
+      const data = rows.map((r) => {
+        const reqType = String(r.type || 'movie');
+        const publicType = normalizePublicMediaType(reqType) || 'movies';
+        const rawCreatedId = r.created_media_id ? Number(r.created_media_id) : 0;
+        const reqTitle = r.request_title || `TMDB #${r.tmdb_id || r.movie_imdb_id}`;
+        const encryptedMediaId =
+          rawCreatedId > 0 ? encodeMediaToken(publicType, rawCreatedId) : null;
+        const watchSlug =
+          rawCreatedId > 0
+            ? buildMediaWatchParam(publicType, rawCreatedId, reqTitle)
+            : null;
+        return {
+          id: Number(r.id),
+          user_id: Number(r.user_id),
+          movie_imdb_id: r.movie_imdb_id,
+          tmdb_id: r.tmdb_id ? Number(r.tmdb_id) : null,
+          type: reqType,
+          status: r.status || 'pending',
+          request_title: reqTitle,
+          poster_path: normalizeImageUrl(r.poster_path, 'w500'),
+          backdrop_path: normalizeImageUrl(r.backdrop_path, 'original'),
+          release_date: r.release_date,
+          vote_average: Number(r.vote_average || 0),
+          user_notes: r.user_notes || null,
+          admin_notes: r.admin_notes || null,
+          created_media_id: encryptedMediaId,
+          watch_slug: watchSlug,
+          requested_at: r.requested_at || r.created_at,
+          processed_at: r.processed_at || null,
+        };
+      });
 
       return NextResponse.json({
         success: true,

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withDb, normalizeImageUrl } from '@/lib/db';
+import { encodeMediaToken, buildMediaWatchParam } from '@/lib/media-id';
 import { RowDataPacket } from 'mysql2';
 
 export async function GET(request: NextRequest) {
@@ -105,21 +106,26 @@ export async function GET(request: NextRequest) {
 
       const [rows] = await conn.query<RowDataPacket[]>(dataQuery, [...params, limit, offset]);
 
-      const data = rows.map((item) => ({
-        id: item.id,
-        tmdb_id: item.tmdb_id,
-        title: item.title || item.original_name || 'Sin título',
-        original_name: item.original_name || '',
-        overview: item.overview || '',
-        poster_path: normalizeImageUrl(item.poster_path, 'w500'),
-        backdrop_path: normalizeImageUrl(item.backdrop_path_tv || item.backdrop_path, 'original'),
-        vote_average: Number(item.vote_average || 0),
-        release_date: item.release_date || null,
-        views: Number(item.views || 0),
-        video_count: Number(item.video_count || 0),
-        season_count: Number(item.season_count || 0),
-        mediaType: type,
-      }));
+      const data = rows.map((item) => {
+        const numericId = Number(item.id);
+        const title = item.title || item.original_name || 'Sin título';
+        return {
+          id: encodeMediaToken(type, numericId),
+          watch_slug: buildMediaWatchParam(type, numericId, title),
+          tmdb_id: item.tmdb_id,
+          title,
+          original_name: item.original_name || '',
+          overview: item.overview || '',
+          poster_path: normalizeImageUrl(item.poster_path, 'w500'),
+          backdrop_path: normalizeImageUrl(item.backdrop_path_tv || item.backdrop_path, 'original'),
+          vote_average: Number(item.vote_average || 0),
+          release_date: item.release_date || null,
+          views: Number(item.views || 0),
+          video_count: Number(item.video_count || 0),
+          season_count: Number(item.season_count || 0),
+          mediaType: type,
+        };
+      });
 
       return NextResponse.json({
         success: true,

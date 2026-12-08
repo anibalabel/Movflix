@@ -5,7 +5,36 @@ import {
   normalizeAvatarUrl,
   DEFAULT_AVATAR_PATH,
 } from '@/lib/db';
+import {
+  decodeMediaToken,
+  encodeMediaToken,
+  normalizePublicMediaType,
+} from '@/lib/media-id';
 import { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
+
+function resolveCommentMediaId(
+  commentableType: string,
+  rawId: string
+): number | null {
+  const clean = (rawId || '').trim();
+  if (!clean) return null;
+  if (commentableType === 'App\\Movie') return decodeMediaToken('movies', clean);
+  if (commentableType === 'App\\Serie') return decodeMediaToken('series', clean);
+  if (commentableType === 'App\\Anime') return decodeMediaToken('animes', clean);
+  const num = Number(clean);
+  return Number.isInteger(num) && num > 0 ? num : null;
+}
+
+function encodeCommentTargetId(
+  commentableType: string,
+  numericId: number
+): string | number {
+  const mediaType = normalizePublicMediaType(commentableType);
+  if (mediaType && numericId > 0) {
+    return encodeMediaToken(mediaType, numericId);
+  }
+  return numericId;
+}
 
 export function toCommentableType(rawType: string): string {
   const t = String(rawType || 'movie').trim().toLowerCase();
@@ -40,17 +69,18 @@ export function formatRelativeTime(dateInput: Date | string | null | undefined):
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
-  const mediaId = Number(
-    searchParams.get('media_id') || searchParams.get('movie_id') || 0
-  );
+  const rawMediaId = String(
+    searchParams.get('media_id') || searchParams.get('movie_id') || ''
+  ).trim();
   const rawType =
     searchParams.get('media_type') || searchParams.get('type') || 'movie';
   const commentableType = toCommentableType(rawType);
+  const mediaId = resolveCommentMediaId(commentableType, rawMediaId);
   const sessionUser = getSessionUserFromRequest(request);
 
   if (!mediaId) {
     return NextResponse.json(
-      { success: false, message: 'Se requiere media_id' },
+      { success: false, message: 'Se requiere un media_id válido' },
       { status: 400 }
     );
   }
@@ -108,7 +138,10 @@ export async function GET(request: NextRequest) {
         return {
           id: cid,
           commentable_type: r.commentable_type,
-          commentable_id: Number(r.commentable_id),
+          commentable_id: encodeCommentTargetId(
+            String(r.commentable_type || commentableType),
+            Number(r.commentable_id)
+          ),
           comment: r.comment || '',
           is_approved: Boolean(r.is_approved),
           user_id: Number(r.user_id),
@@ -158,9 +191,10 @@ export async function POST(request: NextRequest) {
     const commentText = String(
       body.comments_message ?? body.comment ?? ''
     ).trim();
-    const mediaId = Number(body.media_id ?? body.movie_id ?? 0);
+    const rawMediaId = String(body.media_id ?? body.movie_id ?? '').trim();
     const rawType = String(body.media_type ?? body.type ?? 'movie');
     const commentableType = toCommentableType(rawType);
+    const mediaId = resolveCommentMediaId(commentableType, rawMediaId);
 
     if (!mediaId) {
       return NextResponse.json(
@@ -230,7 +264,7 @@ export async function POST(request: NextRequest) {
       const createdComment = {
         id: insertRes.insertId,
         commentable_type: commentableType,
-        commentable_id: mediaId,
+        commentable_id: encodeCommentTargetId(commentableType, mediaId),
         comment: commentText,
         is_approved: true,
         user_id: Number(sessionUser.id),

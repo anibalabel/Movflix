@@ -5,6 +5,7 @@ import {
   TMDB_API_KEY,
   normalizeImageUrl,
 } from '@/lib/db';
+import { encodeMediaToken, buildWatchPath } from '@/lib/media-id';
 import { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 
 function normalizeRequestType(rawType: string): 'movie' | 'serie' | 'anime' {
@@ -139,12 +140,17 @@ export async function POST(request: NextRequest) {
         );
 
         if (existingMedia && existingMedia.length > 0) {
+          const existingNumericId = Number(existingMedia[0].id);
           return NextResponse.json(
             {
               success: false,
               already_exists: true,
-              existing_media_id: Number(existingMedia[0].id),
-              watch_url: `/watch/${watchType}/${existingMedia[0].id}`,
+              existing_media_id: encodeMediaToken(watchType, existingNumericId),
+              watch_url: buildWatchPath(
+                watchType,
+                existingNumericId,
+                existingMedia[0].title
+              ),
               message: `"${
                 existingMedia[0].title || requestTitle || 'Este título'
               }" ya se encuentra disponible en nuestro catálogo.`,

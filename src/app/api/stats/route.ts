@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { withDb, normalizeImageUrl, isDatabaseConfiguredAsync } from '@/lib/db';
+import { encodeMediaToken, buildMediaWatchParam } from '@/lib/media-id';
 import { RowDataPacket } from 'mysql2';
 
 export async function GET() {
@@ -79,21 +80,26 @@ export async function GET() {
          LIMIT 16`
       );
 
-      const formatItem = (item: RowDataPacket, mediaType: 'movies' | 'series' | 'animes') => ({
-        id: item.id,
-        tmdb_id: item.tmdb_id,
-        title: item.title || item.name || 'Sin título',
-        overview: item.overview || '',
-        poster_path: normalizeImageUrl(item.poster_path, 'w500'),
-        backdrop_path: normalizeImageUrl(item.backdrop_path_tv || item.backdrop_path, 'original'),
-        vote_average: Number(item.vote_average || 0),
-        release_date: item.release_date || null,
-        runtime: item.runtime || null,
-        views: Number(item.views || 0),
-        video_count: Number(item.video_count || 0),
-        season_count: Number(item.season_count || 0),
-        mediaType,
-      });
+      const formatItem = (item: RowDataPacket, mediaType: 'movies' | 'series' | 'animes') => {
+        const numericId = Number(item.id);
+        const title = item.title || item.name || 'Sin título';
+        return {
+          id: encodeMediaToken(mediaType, numericId),
+          watch_slug: buildMediaWatchParam(mediaType, numericId, title),
+          tmdb_id: item.tmdb_id,
+          title,
+          overview: item.overview || '',
+          poster_path: normalizeImageUrl(item.poster_path, 'w500'),
+          backdrop_path: normalizeImageUrl(item.backdrop_path_tv || item.backdrop_path, 'original'),
+          vote_average: Number(item.vote_average || 0),
+          release_date: item.release_date || null,
+          runtime: item.runtime || null,
+          views: Number(item.views || 0),
+          video_count: Number(item.video_count || 0),
+          season_count: Number(item.season_count || 0),
+          mediaType,
+        };
+      };
 
       const mapFeaturedType = (rawType: string | null): 'movies' | 'series' | 'animes' => {
         const t = String(rawType || '').toLowerCase();
@@ -104,21 +110,29 @@ export async function GET() {
 
       const seenHero = new Set<string>();
       const heroItems = featuredRows
-        .map((f) => ({
-          id: Number(f.featured_id),
-          featured_row_id: Number(f.id),
-          title: f.title || 'Sin título',
-          overview: f.overview || '',
-          poster_path: normalizeImageUrl(f.poster_path, 'w500'),
-          backdrop_path: normalizeImageUrl(f.backdrop_path_tv || f.backdrop_path, 'original'),
-          vote_average: Number(f.vote_average || 0),
-          release_date: f.release_date || null,
-          quality: f.quality || null,
-          genre: f.genre || null,
-          position: Number(f.position || 0),
-          mediaType: mapFeaturedType(f.type),
-        }))
-        .filter((item) => {
+        .map((f) => {
+          const mediaType = mapFeaturedType(f.type);
+          const featuredId = Number(f.featured_id);
+          const title = f.title || 'Sin título';
+          if (!Number.isInteger(featuredId) || featuredId <= 0) return null;
+          return {
+            id: encodeMediaToken(mediaType, featuredId),
+            watch_slug: buildMediaWatchParam(mediaType, featuredId, title),
+            featured_row_id: Number(f.id),
+            title,
+            overview: f.overview || '',
+            poster_path: normalizeImageUrl(f.poster_path, 'w500'),
+            backdrop_path: normalizeImageUrl(f.backdrop_path_tv || f.backdrop_path, 'original'),
+            vote_average: Number(f.vote_average || 0),
+            release_date: f.release_date || null,
+            quality: f.quality || null,
+            genre: f.genre || null,
+            position: Number(f.position || 0),
+            mediaType,
+          };
+        })
+        .filter((item): item is NonNullable<typeof item> => {
+          if (!item) return false;
           const key = `${item.mediaType}-${item.id}`;
           if (seenHero.has(key)) return false;
           seenHero.add(key);
