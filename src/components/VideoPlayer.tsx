@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import Hls from 'hls.js';
+import CustomPlayer, { ExternalSubtitleTrack } from '@/components/CustomPlayer';
 import {
   NormalizedVideoLink,
   LanguageCode,
@@ -37,6 +37,9 @@ interface VideoPlayerProps {
   subtitle?: string;
   backdropUrl?: string;
   loading?: boolean;
+  mediaKey?: string;
+  onNextEpisode?: () => void;
+  nextEpisodeLabel?: string;
 }
 
 interface VidaraStreamInfo {
@@ -45,6 +48,8 @@ interface VidaraStreamInfo {
   thumbnail: string | null;
   title: string | null;
   fallback_embed: string;
+  subtitles?: ExternalSubtitleTrack[] | null;
+  default_sub_lang?: string | null;
 }
 
 const DIRECT_EXTRACTORS: Record<
@@ -152,8 +157,10 @@ export default function VideoPlayer({
   subtitle,
   backdropUrl,
   loading = false,
+  mediaKey,
+  onNextEpisode,
+  nextEpisodeLabel,
 }: VideoPlayerProps) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
   const flyfileRetriedInBrowserRef = useRef<boolean>(false);
   const [selectedLang, setSelectedLang] = useState<LanguageCode>('LAT');
   const [selectedVideoId, setSelectedVideoId] = useState<number | null>(null);
@@ -297,6 +304,8 @@ export default function VideoPlayer({
             thumbnail: data.thumbnail || null,
             title: data.title || null,
             fallback_embed: data.fallback_embed || activeVideo.playbackUrl,
+            subtitles: data.subtitles || null,
+            default_sub_lang: data.default_sub_lang || null,
           });
           return;
         }
@@ -346,109 +355,34 @@ export default function VideoPlayer({
     };
   }, [activeVideo, iframeKey, isAuthenticated]);
 
-  // Determine effective HLS URL (standard HLS server OR extracted direct m3u8 once user clicks Play)
-  const effectiveHlsUrl = useMemo(() => {
-    if (!activeVideo) return null;
-    if (activeVideo.playerType === 'hls') {
-      return activeVideo.playbackUrl;
-    }
+  const handleDirectStreamFatalError = () => {
+    // Si el token asignado por el servidor falló (p. ej. token ligado a IP en FlyFile), reasignar directo desde el navegador
     if (
-      activeVideo.playerType in DIRECT_EXTRACTORS &&
-      vidaraStarted &&
-      vidaraInfo?.streaming_url &&
-      isHlsStreamUrl(vidaraInfo.streaming_url)
+      activeVideo?.playerType === 'flyfile' &&
+      activeVideo.flyfileFilecode &&
+      !flyfileRetriedInBrowserRef.current
     ) {
-      return vidaraInfo.streaming_url;
-    }
-    return null;
-  }, [activeVideo, vidaraStarted, vidaraInfo]);
-
-  // Setup HLS.js when effectiveHlsUrl is active
-  useEffect(() => {
-    if (!effectiveHlsUrl || !videoRef.current) {
+      flyfileRetriedInBrowserRef.current = true;
+      fetchFlyfileInBrowser(activeVideo.flyfileFilecode).then((browserUrl) => {
+        setVidaraInfo((prev) =>
+          browserUrl
+            ? prev
+              ? { ...prev, streaming_url: browserUrl }
+              : prev
+            : prev
+            ? { ...prev, streaming_url: null }
+            : null
+        );
+      });
       return;
     }
 
-    // Asegurar meta referrer="no-referrer" en el DOM para que las peticiones XHR de Hls.js hacia strm*.uqload.vc
-    // no envíen cabecera Referer de otro dominio (lo cual activaba el video de bloqueo de Uqload)
-    let metaRef = document.querySelector(
-      'meta[name="referrer"]'
-    ) as HTMLMetaElement | null;
-    if (!metaRef) {
-      metaRef = document.createElement('meta');
-      metaRef.name = 'referrer';
-      document.head.appendChild(metaRef);
-    }
-    metaRef.content = 'no-referrer';
-
-    const videoEl = videoRef.current;
-    let hls: Hls | null = null;
-
-    if (Hls.isSupported()) {
-      hls = new Hls({
-        enableWorker: true,
-        lowLatencyMode: false,
-      });
-      let recoveredMediaError = false;
-      hls.loadSource(effectiveHlsUrl);
-      hls.attachMedia(videoEl);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        videoEl.play().catch(() => {});
-      });
-      hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (data.fatal) {
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recoveredMediaError) {
-            recoveredMediaError = true;
-            hls?.recoverMediaError();
-            return;
-          }
-          // Si el token asignado por el servidor falló (p. ej. token ligado a IP), reasignar directo desde el navegador
-          if (
-            activeVideo?.playerType === 'flyfile' &&
-            activeVideo.flyfileFilecode &&
-            !flyfileRetriedInBrowserRef.current
-          ) {
-            flyfileRetriedInBrowserRef.current = true;
-            fetchFlyfileInBrowser(activeVideo.flyfileFilecode).then(
-              (browserUrl) => {
-                setVidaraInfo((prev) =>
-                  browserUrl
-                    ? prev
-                      ? { ...prev, streaming_url: browserUrl }
-                      : prev
-                    : prev
-                    ? { ...prev, streaming_url: null }
-                    : null
-                );
-              }
-            );
-            return;
-          }
-          console.warn(
-            '[VideoPlayer] HLS fatal error, cambiando a embed fallback:',
-            data.type,
-            data.details,
-            data.response?.code
-          );
-          // Si el token HLS falla por restricción de red/CORS, caer automáticamente al reproductor embed oficial
-          setVidaraInfo((prev) =>
-            prev ? { ...prev, streaming_url: null } : null
-          );
-        }
-      });
-    } else if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
-      videoEl.src = effectiveHlsUrl;
-      videoEl.addEventListener('loadedmetadata', () => {
-        videoEl.play().catch(() => {});
-      });
-    }
-
-    return () => {
-      if (hls) {
-        hls.destroy();
-      }
-    };
-  }, [effectiveHlsUrl]);
+    console.warn(
+      '[VideoPlayer] Error en stream directo, cambiando a embed fallback:',
+      vidaraInfo?.streaming_url
+    );
+    setVidaraInfo((prev) => (prev ? { ...prev, streaming_url: null } : null));
+  };
 
   const handleLanguageChange = (code: LanguageCode) => {
     setSelectedLang(code);
@@ -758,34 +692,28 @@ export default function VideoPlayer({
                         </div>
                       </div>
                     </button>
-                  ) : isHlsStreamUrl(vidaraInfo.streaming_url) ? (
-                    <video
-                      key={`vidara-hls-${activeVideo.id}-${iframeKey}`}
-                      ref={videoRef}
-                      controls
-                      autoPlay
-                      playsInline
-                      poster={vidaraInfo.thumbnail || backdropUrl || undefined}
-                      className="w-full h-full object-contain bg-black"
-                    />
                   ) : (
-                    <video
-                      key={`vidara-mp4-${activeVideo.id}-${iframeKey}`}
+                    <CustomPlayer
+                      key={`vidara-custom-${activeVideo.id}-${iframeKey}`}
                       src={vidaraInfo.streaming_url}
-                      controls
-                      autoPlay
-                      playsInline
+                      isHls={isHlsStreamUrl(vidaraInfo.streaming_url)}
+                      title={vidaraInfo.title || title}
+                      subtitle={subtitle}
                       poster={vidaraInfo.thumbnail || backdropUrl || undefined}
-                      onError={() => {
-                        console.warn(
-                          '[VideoPlayer] Error reproduciendo MP4 directo, cambiando a embed fallback:',
-                          vidaraInfo.streaming_url
-                        );
-                        setVidaraInfo((prev) =>
-                          prev ? { ...prev, streaming_url: null } : null
-                        );
-                      }}
-                      className="w-full h-full object-contain bg-black"
+                      serverLabel={activeVideo.serverLabel}
+                      mediaKey={mediaKey}
+                      externalSubtitles={vidaraInfo.subtitles}
+                      defaultSubLang={vidaraInfo.default_sub_lang}
+                      theaterMode={theaterMode}
+                      onToggleTheater={() => setTheaterMode((t) => !t)}
+                      onNextEpisode={onNextEpisode}
+                      nextEpisodeLabel={nextEpisodeLabel}
+                      onSwitchServer={
+                        currentLangVideos.length > 1
+                          ? handleNextServer
+                          : undefined
+                      }
+                      onFatalError={handleDirectStreamFatalError}
                     />
                   )
                 ) : (
@@ -803,29 +731,25 @@ export default function VideoPlayer({
               </>
             )}
 
-            {/* Mode 1: Standard HLS */}
-            {activeVideo.playerType === 'hls' && (
-              <video
-                key={`hls-${activeVideo.id}-${iframeKey}`}
-                ref={videoRef}
-                controls
-                autoPlay
-                playsInline
-                poster={backdropUrl || undefined}
-                className="w-full h-full object-contain bg-black"
-              />
-            )}
-
-            {/* Mode 2: Standard MP4 */}
-            {activeVideo.playerType === 'mp4' && (
-              <video
-                key={`mp4-${activeVideo.id}-${iframeKey}`}
+            {/* Mode 1 & 2: Standard HLS / MP4 with Custom Player */}
+            {(activeVideo.playerType === 'hls' ||
+              activeVideo.playerType === 'mp4') && (
+              <CustomPlayer
+                key={`direct-custom-${activeVideo.id}-${iframeKey}`}
                 src={activeVideo.playbackUrl}
-                controls
-                autoPlay
-                playsInline
+                isHls={activeVideo.playerType === 'hls'}
+                title={title}
+                subtitle={subtitle}
                 poster={backdropUrl || undefined}
-                className="w-full h-full object-contain bg-black"
+                serverLabel={activeVideo.serverLabel}
+                mediaKey={mediaKey}
+                theaterMode={theaterMode}
+                onToggleTheater={() => setTheaterMode((t) => !t)}
+                onNextEpisode={onNextEpisode}
+                nextEpisodeLabel={nextEpisodeLabel}
+                onSwitchServer={
+                  currentLangVideos.length > 1 ? handleNextServer : undefined
+                }
               />
             )}
 
@@ -863,7 +787,7 @@ export default function VideoPlayer({
               {activeVideo.playerType in DIRECT_EXTRACTORS &&
                 vidaraInfo?.streaming_url && (
                   <span className="ml-2 text-emerald-400 font-semibold">
-                    {vidaraInfo.streaming_url.toLowerCase().includes('.m3u8')
+                    {isHlsStreamUrl(vidaraInfo.streaming_url)
                       ? '• Stream Directo HLS'
                       : '• Stream Directo MP4'}
                   </span>

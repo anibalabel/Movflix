@@ -460,6 +460,19 @@ export default function WatchClient({
           subtitle={playerSubtitle}
           backdropUrl={detail.backdrop_path}
           loading={loadingEpisodeVideos}
+          mediaKey={`${type}:${detail.id}${
+            selectedEpisode ? `:ep:${selectedEpisode.id}` : ''
+          }`}
+          onNextEpisode={
+            nextEpisode ? () => setSelectedEpisode(nextEpisode) : undefined
+          }
+          nextEpisodeLabel={
+            nextEpisode
+              ? `Ep. ${nextEpisode.episode_number}: ${
+                  nextEpisode.name || `Episodio ${nextEpisode.episode_number}`
+                }`
+              : undefined
+          }
         />
 
         {/* Seasons & Episodes Selector for Series and Animes */}

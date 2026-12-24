@@ -1,5 +1,5 @@
-:HL["/_next/static/css/8cdb7178cf00377a.css","style"]
+:HL["/_next/static/css/1a9f7adbff610d72.css","style"]
 :HL["/logo.png","image"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"dashboard","h":96,"c":"$Q2"}]]
-0:{"b":"oodHZj8UIaZQ19CJN3HDi","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"qKVAJdG4STtz4-n-MCbdQ","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
