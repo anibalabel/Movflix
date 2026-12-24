@@ -60,6 +60,8 @@ const STREAMTAPE_HOST_KEYWORDS = [
   'stape.',
 ];
 
+const VIDARA_HOST_KEYWORDS = ['vidara', 'ogbnequ'];
+
 const EARNVIDS_HOST_KEYWORDS = [
   'earnvids',
   'morencius',
@@ -105,6 +107,7 @@ const DROPLOAD_HOST_KEYWORDS = ['dropload', 'dr0pstream'];
 
 const KNOWN_SERVERS: Record<string, string> = {
   vidara: 'Vidara',
+  ogbnequ: 'Vidara',
   streamwish: 'StreamWish',
   vibuxer: 'StreamWish',
   hanerix: 'StreamWish',
@@ -292,7 +295,8 @@ export function getYouTubeEmbedUrl(url: string): string | null {
 export function extractVidaraFilecode(link: string): string | null {
   try {
     const url = new URL(link.trim());
-    if (!url.hostname.toLowerCase().includes('vidara')) {
+    const host = url.hostname.toLowerCase();
+    if (!VIDARA_HOST_KEYWORDS.some((kw) => host.includes(kw))) {
       return null;
     }
     const match = url.pathname.match(/\/(?:v|e|embed|d)\/([a-zA-Z0-9_-]+)/i);
@@ -301,7 +305,8 @@ export function extractVidaraFilecode(link: string): string | null {
     }
   } catch {
     // Fallback regex
-    if (link.toLowerCase().includes('vidara')) {
+    const lower = link.toLowerCase();
+    if (VIDARA_HOST_KEYWORDS.some((kw) => lower.includes(kw))) {
       const match = link.match(/\/(?:v|e|embed|d)\/([a-zA-Z0-9_-]+)/i);
       if (match && match[1]) return match[1];
     }
@@ -719,7 +724,7 @@ export function normalizeEmbedPlaybackUrl(
   const link = rawLink.trim();
   const combinedMeta = `${rawHeader || ''} ${rawServer || ''} ${link}`.toLowerCase();
 
-  if (combinedMeta.includes('vidara')) {
+  if (VIDARA_HOST_KEYWORDS.some((kw) => combinedMeta.includes(kw))) {
     return link.replace(/\/v\/([^/?#]+)/i, '/e/$1');
   }
 

@@ -120,7 +120,10 @@ export function rewriteHlsManifest(
   manifestBaseUrl: string,
   referer: string
 ): string {
-  const baseOrigin = new URL(manifestBaseUrl).origin;
+  const baseUrlObj = new URL(manifestBaseUrl);
+  const baseOrigin = baseUrlObj.origin;
+  const baseHostname = baseUrlObj.hostname.toLowerCase();
+  const baseRootDomain = baseHostname.split('.').slice(-2).join('.');
 
   const resolveAndMaybeProxy = (rawUri: string): string => {
     const cleaned = rawUri.trim();
@@ -128,9 +131,14 @@ export function rewriteHlsManifest(
     try {
       const resolved = new URL(cleaned, manifestBaseUrl).toString();
       const parsed = new URL(resolved);
+      const parsedHost = parsed.hostname.toLowerCase();
       const isPlaylist = /\.m3u8(\?|$)/i.test(parsed.pathname + parsed.search);
       const isSameOrigin = parsed.origin === baseOrigin;
-      if (isPlaylist || isSameOrigin) {
+      const isSameRootDomain =
+        baseRootDomain.includes('.') &&
+        (parsedHost === baseRootDomain ||
+          parsedHost.endsWith(`.${baseRootDomain}`));
+      if (isPlaylist || isSameOrigin || isSameRootDomain) {
         return buildSignedManifestProxyUrl(resolved, referer);
       }
       return resolved;

@@ -66,7 +66,7 @@ const DIRECT_EXTRACTORS: Record<
   vidara: {
     endpoint: '/api/vidara',
     getFilecode: (v) => v.vidaraFilecode,
-    sendUrl: false,
+    sendUrl: true,
   },
   streamwish: {
     endpoint: '/api/streamwish',

@@ -1,37 +1,151 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUserFromRequest } from '@/lib/db';
+import {
+  EARNVIDS_USER_AGENT,
+  buildSignedManifestProxyUrl,
+} from '@/lib/earnvids-manifest';
 
-async function resolveVidaraStream(filecode: string) {
-  const response = await fetch('https://vidara.so/api/stream', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Origin: 'https://vidara.so',
-      Referer: `https://vidara.so/e/${filecode}`,
-      'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-    },
-    body: JSON.stringify({
-      filecode,
-      device: 'web',
-      codecs: ['av1'],
-    }),
-    cache: 'no-store',
-  });
+const VIDARA_MIRROR_ORIGINS = [
+  'https://vidara.so',
+  'https://vidara.to',
+  'https://ogbnequ.store',
+];
 
-  if (!response.ok) {
-    throw new Error(`Vidara API respondió con estado ${response.status}`);
+function extractFilecodeFromUrl(rawUrl?: string): string {
+  const clean = (rawUrl || '').trim();
+  if (!clean) return '';
+  const match = clean.match(/\/(?:v|e|embed|d)\/([a-zA-Z0-9_-]+)/i);
+  if (match && match[1]) return match[1];
+  try {
+    const segments = new URL(clean).pathname.split('/').filter(Boolean);
+    return segments[segments.length - 1] || '';
+  } catch {
+    return '';
+  }
+}
+
+async function isMasterManifestReachable(
+  masterUrl: string,
+  referer: string
+): Promise<boolean> {
+  try {
+    const res = await fetch(masterUrl, {
+      method: 'GET',
+      headers: {
+        'User-Agent': EARNVIDS_USER_AGENT,
+        Referer: referer,
+        Accept: '*/*',
+      },
+      cache: 'no-store',
+    });
+    if (!res.ok) return false;
+    const text = await res.text();
+    return text.trimStart().startsWith('#EXTM3U');
+  } catch {
+    return false;
+  }
+}
+
+async function resolveVidaraStream(rawFilecode: string, targetUrl?: string) {
+  const filecode = rawFilecode.trim() || extractFilecodeFromUrl(targetUrl);
+  if (!filecode) {
+    throw new Error('filecode de Vidara inválido');
   }
 
-  const data = await response.json();
+  const candidateOrigins: string[] = [];
+  const pushOrigin = (origin?: string) => {
+    const clean = (origin || '').trim().replace(/\/+$/, '');
+    if (clean && !candidateOrigins.includes(clean)) {
+      candidateOrigins.push(clean);
+    }
+  };
+
+  if (targetUrl) {
+    try {
+      const parsed = new URL(targetUrl.trim());
+      const host = parsed.hostname.toLowerCase();
+      if (host.includes('vidara') || host.includes('ogbnequ')) {
+        pushOrigin(parsed.origin);
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  }
+  for (const origin of VIDARA_MIRROR_ORIGINS) {
+    pushOrigin(origin);
+  }
+
+  let lastError = 'Vidara API no devolvió stream';
+
+  for (const origin of candidateOrigins) {
+    try {
+      const embedReferer = `${origin}/e/${filecode}`;
+      const response = await fetch(`${origin}/api/stream`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: origin,
+          Referer: embedReferer,
+          'User-Agent': EARNVIDS_USER_AGENT,
+        },
+        body: JSON.stringify({
+          filecode,
+          device: 'web',
+          codecs: [],
+        }),
+        cache: 'no-store',
+      });
+
+      if (!response.ok) {
+        lastError = `Vidara (${origin}) respondió con estado ${response.status}`;
+        continue;
+      }
+
+      const data = await response.json();
+      const directUrl =
+        typeof data?.streaming_url === 'string'
+          ? data.streaming_url.trim()
+          : '';
+
+      if (!directUrl || !directUrl.startsWith('http')) {
+        lastError = `Vidara (${origin}) no incluyó streaming_url`;
+        continue;
+      }
+
+      const manifestReferer = `${origin}/`;
+      if (!(await isMasterManifestReachable(directUrl, manifestReferer))) {
+        lastError = `El CDN de Vidara (${origin}) rechazó el master.m3u8`;
+        continue;
+      }
+
+      return {
+        filecode: data.filecode || filecode,
+        // El token de Vidara (97bf1.com) va ligado a la IP del servidor que llama a /api/stream:
+        // servir master, variantes y segmentos (.css/.js) vía /api/earnvids/manifest evita HTTP 404 en el cliente.
+        streaming_url: buildSignedManifestProxyUrl(directUrl, manifestReferer),
+        direct_url: directUrl,
+        thumbnail: data.thumbnail || null,
+        title: data.title || null,
+        subtitles: data.subtitles || null,
+        default_sub_lang: data.default_sub_lang || null,
+        fallback_embed: embedReferer,
+      };
+    } catch (err) {
+      lastError =
+        err instanceof Error ? err.message : `Error consultando ${origin}`;
+    }
+  }
+
   return {
-    filecode: data.filecode || filecode,
-    streaming_url: data.streaming_url || null,
-    thumbnail: data.thumbnail || null,
-    title: data.title || null,
-    subtitles: data.subtitles || null,
-    default_sub_lang: data.default_sub_lang || null,
+    filecode,
+    streaming_url: null,
+    direct_url: null,
+    thumbnail: null,
+    title: null,
+    subtitles: null,
+    default_sub_lang: null,
     fallback_embed: `https://vidara.so/e/${filecode}`,
+    error: lastError,
   };
 }
 
@@ -52,19 +166,23 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const filecode = (searchParams.get('filecode') || '').trim();
+    const rawUrl = (searchParams.get('url') || '').trim();
 
-    if (!filecode) {
+    if (!filecode && !rawUrl) {
       return NextResponse.json(
-        { success: false, error: 'Parámetro filecode requerido' },
+        { success: false, error: 'Parámetro filecode o url requerido' },
         { status: 400 }
       );
     }
 
-    const result = await resolveVidaraStream(filecode);
-    return NextResponse.json({
-      success: true,
-      ...result,
-    });
+    const result = await resolveVidaraStream(filecode, rawUrl);
+    return NextResponse.json(
+      {
+        success: Boolean(result.streaming_url),
+        ...result,
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (error: unknown) {
     console.error('Error in GET /api/vidara:', error);
     return NextResponse.json(
@@ -93,20 +211,24 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const filecode = (body.filecode || '').trim();
+    const filecode = String(body.filecode || '').trim();
+    const rawUrl = String(body.url || '').trim();
 
-    if (!filecode) {
+    if (!filecode && !rawUrl) {
       return NextResponse.json(
-        { success: false, error: 'Campo filecode requerido' },
+        { success: false, error: 'Campo filecode o url requerido' },
         { status: 400 }
       );
     }
 
-    const result = await resolveVidaraStream(filecode);
-    return NextResponse.json({
-      success: true,
-      ...result,
-    });
+    const result = await resolveVidaraStream(filecode, rawUrl);
+    return NextResponse.json(
+      {
+        success: Boolean(result.streaming_url),
+        ...result,
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (error: unknown) {
     console.error('Error in POST /api/vidara:', error);
     return NextResponse.json(

@@ -30,13 +30,19 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const rangeHeader = request.headers.get('range');
+    const upstreamHeaders: Record<string, string> = {
+      'User-Agent': EARNVIDS_USER_AGENT,
+      Referer: referer,
+      Accept: '*/*',
+    };
+    if (rangeHeader) {
+      upstreamHeaders.Range = rangeHeader;
+    }
+
     const upstream = await fetch(targetUrl, {
       method: 'GET',
-      headers: {
-        'User-Agent': EARNVIDS_USER_AGENT,
-        Referer: referer,
-        Accept: '*/*',
-      },
+      headers: upstreamHeaders,
       cache: 'no-store',
     });
 
@@ -77,13 +83,32 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    // Algunos CDNs (p. ej. Vidara) sirven segmentos MPEG-TS camuflados como .css o .js
+    const lowerCt = contentType.toLowerCase();
+    const isDisguisedSegment =
+      lowerCt.includes('text/css') ||
+      lowerCt.includes('javascript');
+    const responseHeaders: Record<string, string> = {
+      ...CORS_HEADERS,
+      'Content-Type': isDisguisedSegment
+        ? 'video/mp2t'
+        : contentType || 'application/octet-stream',
+      'Cache-Control': 'no-store',
+    };
+
+    // Solo reenviar cabeceras de longitud/rango si el upstream no llegó comprimido (undici ya descomprime gzip/br)
+    if (!upstream.headers.get('content-encoding')) {
+      const contentRange = upstream.headers.get('content-range');
+      const acceptRanges = upstream.headers.get('accept-ranges');
+      const contentLength = upstream.headers.get('content-length');
+      if (contentRange) responseHeaders['Content-Range'] = contentRange;
+      if (acceptRanges) responseHeaders['Accept-Ranges'] = acceptRanges;
+      if (contentLength) responseHeaders['Content-Length'] = contentLength;
+    }
+
     return new NextResponse(upstream.body, {
-      status: 200,
-      headers: {
-        ...CORS_HEADERS,
-        'Content-Type': contentType || 'application/octet-stream',
-        'Cache-Control': 'no-store',
-      },
+      status: upstream.status === 206 ? 206 : 200,
+      headers: responseHeaders,
     });
   } catch (error: unknown) {
     console.error('Error in GET /api/earnvids/manifest:', error);
