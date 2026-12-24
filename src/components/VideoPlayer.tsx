@@ -21,6 +21,16 @@ import {
   LogIn,
 } from 'lucide-react';
 
+function isHlsStreamUrl(url?: string | null): boolean {
+  if (!url) return false;
+  const lower = url.toLowerCase();
+  return (
+    lower.includes('.m3u8') ||
+    lower.includes('/api/earnvids/manifest') ||
+    /master\.txt(?:\?|$|&|%26)/i.test(lower)
+  );
+}
+
 interface VideoPlayerProps {
   videos: NormalizedVideoLink[];
   title: string;
@@ -346,7 +356,7 @@ export default function VideoPlayer({
       activeVideo.playerType in DIRECT_EXTRACTORS &&
       vidaraStarted &&
       vidaraInfo?.streaming_url &&
-      vidaraInfo.streaming_url.toLowerCase().includes('.m3u8')
+      isHlsStreamUrl(vidaraInfo.streaming_url)
     ) {
       return vidaraInfo.streaming_url;
     }
@@ -748,7 +758,7 @@ export default function VideoPlayer({
                         </div>
                       </div>
                     </button>
-                  ) : vidaraInfo.streaming_url.toLowerCase().includes('.m3u8') ? (
+                  ) : isHlsStreamUrl(vidaraInfo.streaming_url) ? (
                     <video
                       key={`vidara-hls-${activeVideo.id}-${iframeKey}`}
                       ref={videoRef}

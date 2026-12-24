@@ -69,6 +69,7 @@ const EARNVIDS_HOST_KEYWORDS = [
   'smoothpre',
   'vidembed',
   'earnv',
+  'vidhigh',
 ];
 
 const STREAMWISH_HOST_KEYWORDS = [
@@ -121,6 +122,10 @@ const KNOWN_SERVERS: Record<string, string> = {
   minochinos: 'EarnVids',
   callistanise: 'EarnVids',
   smoothpre: 'EarnVids',
+  'vidhigh-player': 'EarnVids',
+  'vidhigh-embed': 'EarnVids',
+  'vidhigh-stream': 'EarnVids',
+  vidhigh: 'EarnVids',
   byse: 'Byse.sx',
   voe: 'VOE',
   uqload: 'Uqload',
@@ -836,7 +841,9 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
       ? link
       : `https://dr0pstream.com/e/${code}`;
   const getEarnvidsPlaybackUrl = (code: string) =>
-    `https://morencius.com/embed/${code}`;
+    /^https?:\/\/[^/]*vidhigh/i.test(link.trim())
+      ? link.trim()
+      : `https://morencius.com/embed/${code}`;
   const getStreamwishPlaybackUrl = (code: string) =>
     `https://streamwish.fun/e/${code}`;
 
