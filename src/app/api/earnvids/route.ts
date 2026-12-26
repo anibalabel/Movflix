@@ -12,10 +12,12 @@ function extractEarnVidsStreamAndMeta(
   originUrl: string
 ): {
   hls4Url: string | null;
+  hls3Url: string | null;
   fallbackUrl: string | null;
   thumbnail: string | null;
 } {
   let hls4Url: string | null = null;
+  let hls3Url: string | null = null;
   let fallbackUrl: string | null = null;
   let thumbnail: string | null = null;
 
@@ -53,6 +55,13 @@ function extractEarnVidsStreamAndMeta(
     }
   }
 
+  const hls3Match = normalized.match(
+    /["']?hls3["']?\s*:\s*["'](https?:\/\/[^"']+(?:\.m3u8|\.txt)[^"']*)["']/i
+  );
+  if (hls3Match?.[1]) {
+    hls3Url = hls3Match[1];
+  }
+
   const fileM3u8Match = normalized.match(
     /file\s*:\s*["'](https?:\/\/[^"']+\.m3u8[^"']*)["']/i
   );
@@ -79,7 +88,7 @@ function extractEarnVidsStreamAndMeta(
     thumbnail = imgMatch[1];
   }
 
-  return { hls4Url, fallbackUrl, thumbnail };
+  return { hls4Url, hls3Url, fallbackUrl, thumbnail };
 }
 
 async function isReachableUrl(url: string, referer: string): Promise<boolean> {
@@ -93,6 +102,85 @@ async function isReachableUrl(url: string, referer: string): Promise<boolean> {
       cache: 'no-store',
     });
     return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Comprueba que un manifiesto HLS (especialmente hls4 con segmentos en tiktokcdn.com)
+ * tenga realmente segmentos accesibles y no devuelva 404 en el primer segmento.
+ */
+async function isHlsStreamHealthy(
+  masterUrl: string,
+  referer: string
+): Promise<boolean> {
+  try {
+    const masterRes = await fetch(masterUrl, {
+      method: 'GET',
+      headers: {
+        'User-Agent': EARNVIDS_USER_AGENT,
+        Referer: referer,
+        Accept: '*/*',
+      },
+      cache: 'no-store',
+    });
+    if (!masterRes.ok) return false;
+    const masterText = await masterRes.text();
+    if (!masterText.trimStart().startsWith('#EXTM3U')) return false;
+
+    const firstUri = masterText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l && !l.startsWith('#'));
+    if (!firstUri) return false;
+
+    let mediaText = masterText;
+    let mediaBaseUrl = masterRes.url || masterUrl;
+
+    if (masterText.includes('#EXT-X-STREAM-INF')) {
+      const variantUrl = new URL(firstUri, mediaBaseUrl).toString();
+      const variantRes = await fetch(variantUrl, {
+        method: 'GET',
+        headers: {
+          'User-Agent': EARNVIDS_USER_AGENT,
+          Referer: referer,
+          Accept: '*/*',
+        },
+        cache: 'no-store',
+      });
+      if (!variantRes.ok) return false;
+      mediaText = await variantRes.text();
+      if (!mediaText.trimStart().startsWith('#EXTM3U')) return false;
+      mediaBaseUrl = variantRes.url || variantUrl;
+    }
+
+    const segmentUris = mediaText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('#'));
+    if (segmentUris.length === 0) return false;
+
+    // Verificar el primer segmento (y el 3.º si existe) con Range de 32 bytes para detectar CDNs caducados (404)
+    const sampleIndices = segmentUris.length > 2 ? [0, 2] : [0];
+    const checks = await Promise.all(
+      sampleIndices.map(async (idx) => {
+        const segUrl = new URL(segmentUris[idx], mediaBaseUrl).toString();
+        const segRes = await fetch(segUrl, {
+          method: 'GET',
+          headers: {
+            'User-Agent': EARNVIDS_USER_AGENT,
+            Referer: referer,
+            Range: 'bytes=0-31',
+          },
+          cache: 'no-store',
+        });
+        const ct = (segRes.headers.get('content-type') || '').toLowerCase();
+        return segRes.ok && !ct.includes('application/json') && !ct.includes('text/html');
+      })
+    );
+
+    return checks.every(Boolean);
   } catch {
     return false;
   }
@@ -275,6 +363,7 @@ async function fetchEarnVidsFromUrl(embedUrl: string): Promise<{
 
   const blocksToScan = [...unpackAllDeanEdwards(html), html];
   let hls4Url: string | null = null;
+  let hls3Url: string | null = null;
   let fallbackUrl: string | null = null;
   let thumbnail: string | null = null;
 
@@ -286,36 +375,50 @@ async function fetchEarnVidsFromUrl(embedUrl: string): Promise<{
     if (extracted.hls4Url && !hls4Url) {
       hls4Url = extracted.hls4Url;
     }
+    if (extracted.hls3Url && !hls3Url) {
+      hls3Url = extracted.hls3Url;
+    }
     if (extracted.fallbackUrl && !fallbackUrl) {
       fallbackUrl = extracted.fallbackUrl;
     }
-    if (hls4Url) break;
+    if (hls4Url && hls3Url && fallbackUrl) break;
   }
 
   let streamingUrl: string | null = null;
-  if (hls4Url) {
+  if (hls4Url && (await isHlsStreamHealthy(hls4Url, resolvedOrigin))) {
     const embedHostOrigin = new URL(resolvedOrigin).origin;
     const hls4Origin = new URL(hls4Url).origin;
     if (hls4Origin !== embedHostOrigin) {
       streamingUrl = hls4Url;
-    } else if (await isReachableUrl(hls4Url, resolvedOrigin)) {
+    } else {
       streamingUrl = buildSignedManifestProxyUrl(hls4Url, resolvedOrigin);
     }
   }
 
-  if (!streamingUrl && fallbackUrl) {
-    if (
-      fallbackUrl.startsWith('https://') &&
-      (await isReachableUrl(fallbackUrl, resolvedOrigin))
-    ) {
-      // hls2 va firmado al ASN/IP del extractor: servirlo por /api/earnvids/manifest evita 403 y falta de CORS en el navegador
-      streamingUrl = buildSignedManifestProxyUrl(fallbackUrl, resolvedOrigin);
-    } else {
-      streamingUrl = fallbackUrl;
+  if (!streamingUrl) {
+    // Priorizar hls3 (sin límite sp=500) frente a hls2 (acek-cdn.com con throttling)
+    const backupCandidates = [hls3Url, fallbackUrl].filter(
+      (u): u is string => Boolean(u)
+    );
+    for (const candidate of backupCandidates) {
+      if (
+        candidate.startsWith('https://') &&
+        (await isReachableUrl(candidate, resolvedOrigin))
+      ) {
+        // hls2/hls3 van ligados al ASN o al Origin de morencius: servirlos por /api/earnvids/manifest evita 403/CORS
+        streamingUrl = buildSignedManifestProxyUrl(candidate, resolvedOrigin);
+        break;
+      }
     }
   }
 
-  if (!streamingUrl && !hls4Url && !fallbackUrl && isVidHighSpaPage(resolvedOrigin, html)) {
+  if (
+    !streamingUrl &&
+    !hls4Url &&
+    !hls3Url &&
+    !fallbackUrl &&
+    isVidHighSpaPage(resolvedOrigin, html)
+  ) {
     const vidHighResult = await fetchVidHighStream(resolvedOrigin);
     if (vidHighResult.thumbnail && !thumbnail) {
       thumbnail = vidHighResult.thumbnail;
