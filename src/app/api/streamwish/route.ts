@@ -4,6 +4,12 @@ import {
   EARNVIDS_USER_AGENT,
   buildSignedManifestProxyUrl,
 } from '@/lib/earnvids-manifest';
+import {
+  isReachableUrl,
+  isHlsStreamHealthy,
+  isTrackingSpaPage,
+  fetchTrackingSpaStream,
+} from '@/lib/spa-stream-extractor';
 
 const BROWSER_USER_AGENT = EARNVIDS_USER_AGENT;
 
@@ -75,10 +81,12 @@ function extractM3u8AndMetaFromSource(
   originUrl: string
 ): {
   hls4Url: string | null;
+  hls3Url: string | null;
   fallbackUrl: string | null;
   thumbnail: string | null;
 } {
   let hls4Url: string | null = null;
+  let hls3Url: string | null = null;
   let fallbackUrl: string | null = null;
   let thumbnail: string | null = null;
 
@@ -94,6 +102,13 @@ function extractM3u8AndMetaFromSource(
     } catch {
       hls4Url = null;
     }
+  }
+
+  const hls3Match = normalized.match(
+    /["']?hls3["']?\s*:\s*["'](https?:\/\/[^"']+(?:\.m3u8|\.txt)[^"']*)["']/i
+  );
+  if (hls3Match?.[1]) {
+    hls3Url = hls3Match[1];
   }
 
   const hls2Match = normalized.match(
@@ -130,23 +145,7 @@ function extractM3u8AndMetaFromSource(
     thumbnail = imgMatch[1];
   }
 
-  return { hls4Url, fallbackUrl, thumbnail };
-}
-
-async function isReachableManifest(url: string, referer: string): Promise<boolean> {
-  try {
-    const res = await fetch(url, {
-      method: 'HEAD',
-      headers: {
-        'User-Agent': BROWSER_USER_AGENT,
-        Referer: referer,
-      },
-      cache: 'no-store',
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+  return { hls4Url, hls3Url, fallbackUrl, thumbnail };
 }
 
 async function fetchAndExtractFromEmbedUrl(embedUrl: string) {
@@ -171,6 +170,7 @@ async function fetchAndExtractFromEmbedUrl(embedUrl: string) {
   const blocksToScan = [...unpackAllDeanEdwards(html), html];
 
   let hls4Url: string | null = null;
+  let hls3Url: string | null = null;
   let fallbackUrl: string | null = null;
   let thumbnail: string | null = null;
 
@@ -182,32 +182,54 @@ async function fetchAndExtractFromEmbedUrl(embedUrl: string) {
     if (extracted.hls4Url && !hls4Url) {
       hls4Url = extracted.hls4Url;
     }
+    if (extracted.hls3Url && !hls3Url) {
+      hls3Url = extracted.hls3Url;
+    }
     if (extracted.fallbackUrl && !fallbackUrl) {
       fallbackUrl = extracted.fallbackUrl;
     }
-    if (hls4Url) break;
+    if (hls4Url && hls3Url && fallbackUrl) break;
   }
 
   let streamingUrl: string | null = null;
-  if (hls4Url) {
+  if (hls4Url && (await isHlsStreamHealthy(hls4Url, finalUrl))) {
     const embedHostOrigin = new URL(finalUrl).origin;
     const hls4Origin = new URL(hls4Url).origin;
     if (hls4Origin !== embedHostOrigin) {
       streamingUrl = hls4Url;
-    } else if (await isReachableManifest(hls4Url, finalUrl)) {
+    } else {
       streamingUrl = buildSignedManifestProxyUrl(hls4Url, finalUrl);
     }
   }
 
-  if (!streamingUrl && fallbackUrl) {
-    if (
-      fallbackUrl.startsWith('https://') &&
-      (await isReachableManifest(fallbackUrl, finalUrl))
-    ) {
-      // hls2 va firmado al ASN/IP del servidor: proxeándolo vía /api/earnvids/manifest se evita 403/CORS en el navegador
-      streamingUrl = buildSignedManifestProxyUrl(fallbackUrl, finalUrl);
-    } else {
-      streamingUrl = fallbackUrl;
+  if (!streamingUrl) {
+    const backupCandidates = [hls3Url, fallbackUrl].filter(
+      (u): u is string => Boolean(u)
+    );
+    for (const candidate of backupCandidates) {
+      if (
+        candidate.startsWith('https://') &&
+        (await isReachableUrl(candidate, finalUrl))
+      ) {
+        streamingUrl = buildSignedManifestProxyUrl(candidate, finalUrl);
+        break;
+      }
+    }
+  }
+
+  if (
+    !streamingUrl &&
+    !hls4Url &&
+    !hls3Url &&
+    !fallbackUrl &&
+    isTrackingSpaPage(finalUrl, html)
+  ) {
+    const spaResult = await fetchTrackingSpaStream(finalUrl);
+    if (spaResult.thumbnail && !thumbnail) {
+      thumbnail = spaResult.thumbnail;
+    }
+    if (spaResult.streamingUrl) {
+      streamingUrl = spaResult.streamingUrl;
     }
   }
 
@@ -219,18 +241,33 @@ export async function resolveStreamWishUrl(
   rawFilecode?: string
 ) {
   let filecode = (rawFilecode || '').trim();
-  if (!filecode && targetUrl) {
-    const match = targetUrl.match(
-      /\/(?:e|v|f|d|embed)\/([a-zA-Z0-9_-]+)/i
-    );
+  const cleanTargetUrl = (targetUrl || '').trim();
+  const isFileSunnyTarget = /^https?:\/\/[^/]*filesunny/i.test(cleanTargetUrl);
+
+  if (!filecode && cleanTargetUrl) {
+    const match = cleanTargetUrl.match(/\/(?:e|v|f|d|embed)\/([a-zA-Z0-9_-]+)/i);
     if (match?.[1]) {
       filecode = match[1];
+    } else {
+      try {
+        const segments = new URL(cleanTargetUrl).pathname
+          .split('/')
+          .filter(Boolean);
+        const last = segments[segments.length - 1];
+        if (last && last.toLowerCase() !== 'embed' && last.toLowerCase() !== 'e') {
+          filecode = last;
+        }
+      } catch {
+        // ignore
+      }
     }
   }
 
-  const canonicalEmbedUrl = filecode
-    ? `https://streamwish.fun/e/${filecode}`
-    : (targetUrl || '').trim();
+  const canonicalEmbedUrl = isFileSunnyTarget
+    ? cleanTargetUrl
+    : filecode
+      ? `https://streamwish.fun/e/${filecode}`
+      : cleanTargetUrl;
 
   const candidateUrls: string[] = [];
   const pushUnique = (u?: string) => {
@@ -240,11 +277,18 @@ export async function resolveStreamWishUrl(
     }
   };
 
-  pushUnique(canonicalEmbedUrl);
-  if (filecode) {
-    pushUnique(`https://asnwish.com/e/${filecode}`);
+  if (isFileSunnyTarget) {
+    pushUnique(cleanTargetUrl);
+    if (filecode) {
+      pushUnique(`https://filesunny-play.com/${filecode}`);
+    }
+  } else {
+    pushUnique(canonicalEmbedUrl);
+    if (filecode) {
+      pushUnique(`https://asnwish.com/e/${filecode}`);
+    }
+    pushUnique(cleanTargetUrl);
   }
-  pushUnique(targetUrl);
 
   let streamingUrl: string | null = null;
   let thumbnail: string | null = null;
@@ -271,7 +315,7 @@ export async function resolveStreamWishUrl(
     embed_url: usedEmbed,
     streaming_url: streamingUrl,
     thumbnail,
-    fallback_embed: canonicalEmbedUrl || usedEmbed,
+    fallback_embed: streamingUrl ? usedEmbed : canonicalEmbedUrl || usedEmbed,
   };
 }
 

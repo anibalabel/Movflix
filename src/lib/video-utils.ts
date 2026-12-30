@@ -93,6 +93,7 @@ const STREAMWISH_HOST_KEYWORDS = [
   'hlswish',
   'playerwish',
   'streamhg',
+  'filesunny',
 ];
 
 const MIXDROP_HOST_KEYWORDS = [
@@ -115,6 +116,10 @@ const KNOWN_SERVERS: Record<string, string> = {
   hglink: 'StreamWish',
   jefferycontrolmodel: 'StreamWish',
   audinifer: 'StreamWish',
+  'filesunny-play': 'StreamWish',
+  'filesunny-embed': 'StreamWish',
+  'filesunny-stream': 'StreamWish',
+  filesunny: 'StreamWish',
   doodstream: 'Doodstream',
   dood: 'Doodstream',
   playmogo: 'Doodstream',
@@ -350,9 +355,21 @@ export function extractStreamWishFilecode(
     return null;
   }
 
-  const match = trimmed.match(/\/(?:e|v|f|d)\/([a-zA-Z0-9_-]+)/i);
+  const match = trimmed.match(/\/(?:e|v|f|d|embed)\/([a-zA-Z0-9_-]+)/i);
   if (match && match[1]) {
     return match[1];
+  }
+
+  if (isStreamWishDomain) {
+    try {
+      const segments = new URL(trimmed).pathname.split('/').filter(Boolean);
+      const last = segments[segments.length - 1];
+      if (last && last.toLowerCase() !== 'embed' && last.toLowerCase() !== 'e') {
+        return last;
+      }
+    } catch {
+      // ignore
+    }
   }
 
   return null;
@@ -729,9 +746,12 @@ export function normalizeEmbedPlaybackUrl(
   }
 
   // Si es un dominio espejo de StreamWish en modo embed, normalizar a streamwish.fun/e/{code}
+  // (respetando URLs directas del reproductor SPA filesunny* que usan códigos propios)
   const swCode = extractStreamWishFilecode(link, rawServer, rawHeader);
   if (swCode) {
-    return `https://streamwish.fun/e/${swCode}`;
+    return /^https?:\/\/[^/]*filesunny/i.test(link)
+      ? link
+      : `https://streamwish.fun/e/${swCode}`;
   }
 
   // Si es un enlace antiguo de Uqload (/embed-{code}.html), normalizar a https://uqload.vc/e/{code}
@@ -850,7 +870,9 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
       ? link.trim()
       : `https://morencius.com/embed/${code}`;
   const getStreamwishPlaybackUrl = (code: string) =>
-    `https://streamwish.fun/e/${code}`;
+    /^https?:\/\/[^/]*filesunny/i.test(link.trim())
+      ? link.trim()
+      : `https://streamwish.fun/e/${code}`;
 
   // Regla principal de `supported_hosts`:
   // Los extractores propios requieren `supported_hosts == 1`, excepto FlyFile, DropLoad, EarnVids/VidHide y StreamWish que extraen HLS también con `supported_hosts == 0`.

@@ -1,4 +1,3 @@
-import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { isAuthorizedForStreamExtractor } from '@/lib/db';
 import { unpackAllDeanEdwards } from '@/app/api/streamwish/route';
@@ -6,6 +5,12 @@ import {
   EARNVIDS_USER_AGENT,
   buildSignedManifestProxyUrl,
 } from '@/lib/earnvids-manifest';
+import {
+  isReachableUrl,
+  isHlsStreamHealthy,
+  isTrackingSpaPage,
+  fetchTrackingSpaStream,
+} from '@/lib/spa-stream-extractor';
 
 function extractEarnVidsStreamAndMeta(
   source: string,
@@ -89,245 +94,6 @@ function extractEarnVidsStreamAndMeta(
   }
 
   return { hls4Url, hls3Url, fallbackUrl, thumbnail };
-}
-
-async function isReachableUrl(url: string, referer: string): Promise<boolean> {
-  try {
-    const res = await fetch(url, {
-      method: 'HEAD',
-      headers: {
-        'User-Agent': EARNVIDS_USER_AGENT,
-        Referer: referer,
-      },
-      cache: 'no-store',
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Comprueba que un manifiesto HLS (especialmente hls4 con segmentos en tiktokcdn.com)
- * tenga realmente segmentos accesibles y no devuelva 404 en el primer segmento.
- */
-async function isHlsStreamHealthy(
-  masterUrl: string,
-  referer: string
-): Promise<boolean> {
-  try {
-    const masterRes = await fetch(masterUrl, {
-      method: 'GET',
-      headers: {
-        'User-Agent': EARNVIDS_USER_AGENT,
-        Referer: referer,
-        Accept: '*/*',
-      },
-      cache: 'no-store',
-    });
-    if (!masterRes.ok) return false;
-    const masterText = await masterRes.text();
-    if (!masterText.trimStart().startsWith('#EXTM3U')) return false;
-
-    const firstUri = masterText
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .find((l) => l && !l.startsWith('#'));
-    if (!firstUri) return false;
-
-    let mediaText = masterText;
-    let mediaBaseUrl = masterRes.url || masterUrl;
-
-    if (masterText.includes('#EXT-X-STREAM-INF')) {
-      const variantUrl = new URL(firstUri, mediaBaseUrl).toString();
-      const variantRes = await fetch(variantUrl, {
-        method: 'GET',
-        headers: {
-          'User-Agent': EARNVIDS_USER_AGENT,
-          Referer: referer,
-          Accept: '*/*',
-        },
-        cache: 'no-store',
-      });
-      if (!variantRes.ok) return false;
-      mediaText = await variantRes.text();
-      if (!mediaText.trimStart().startsWith('#EXTM3U')) return false;
-      mediaBaseUrl = variantRes.url || variantUrl;
-    }
-
-    const segmentUris = mediaText
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l && !l.startsWith('#'));
-    if (segmentUris.length === 0) return false;
-
-    // Verificar el primer segmento (y el 3.º si existe) con Range de 32 bytes para detectar CDNs caducados (404)
-    const sampleIndices = segmentUris.length > 2 ? [0, 2] : [0];
-    const checks = await Promise.all(
-      sampleIndices.map(async (idx) => {
-        const segUrl = new URL(segmentUris[idx], mediaBaseUrl).toString();
-        const segRes = await fetch(segUrl, {
-          method: 'GET',
-          headers: {
-            'User-Agent': EARNVIDS_USER_AGENT,
-            Referer: referer,
-            Range: 'bytes=0-31',
-          },
-          cache: 'no-store',
-        });
-        const ct = (segRes.headers.get('content-type') || '').toLowerCase();
-        return segRes.ok && !ct.includes('application/json') && !ct.includes('text/html');
-      })
-    );
-
-    return checks.every(Boolean);
-  } catch {
-    return false;
-  }
-}
-
-// Clave AES-128-CBC y prefijo IV usados por el reproductor SPA VidHigh (vidhigh-player.com y espejos)
-const VIDHIGH_AES_KEY = Buffer.from('1d54a1d53c1d56e1d6811d53c1d6831d', 'hex');
-const VIDHIGH_IV_SALT_HEX = '1f5101f5dd1f5111f6aa1f6e126a1';
-
-function buildVidHighIv(host: string): Buffer {
-  const hostHex = Buffer.from(host, 'utf8').toString('hex');
-  const ivHex = (VIDHIGH_IV_SALT_HEX + hostHex).slice(0, 32).padEnd(32, '0');
-  return Buffer.from(ivHex, 'hex');
-}
-
-function encryptVidHighToken(plaintext: string, host: string): string {
-  const cipher = crypto.createCipheriv(
-    'aes-128-cbc',
-    VIDHIGH_AES_KEY,
-    buildVidHighIv(host)
-  );
-  return Buffer.concat([
-    cipher.update(plaintext, 'utf8'),
-    cipher.final(),
-  ]).toString('hex');
-}
-
-function decryptVidHighPayload(cipherHex: string, host: string): string {
-  const decipher = crypto.createDecipheriv(
-    'aes-128-cbc',
-    VIDHIGH_AES_KEY,
-    buildVidHighIv(host)
-  );
-  return Buffer.concat([
-    decipher.update(Buffer.from(cipherHex.trim(), 'hex')),
-    decipher.final(),
-  ]).toString('utf8');
-}
-
-function isVidHighSpaPage(resolvedUrl: string, html: string): boolean {
-  if (/^https?:\/\/[^/]*vidhigh/i.test(resolvedUrl)) {
-    return true;
-  }
-  return (
-    html.includes('__PRV_AH') ||
-    (html.includes('brand-player') && html.includes('/assets/index-'))
-  );
-}
-
-async function fetchVidHighStream(
-  resolvedOrigin: string
-): Promise<{ streamingUrl: string | null; thumbnail: string | null }> {
-  try {
-    const resolvedUri = new URL(resolvedOrigin);
-    const host = resolvedUri.host;
-    const segments = resolvedUri.pathname.split('/').filter(Boolean);
-    const slug = segments[segments.length - 1] || '';
-    if (!host || !slug) {
-      return { streamingUrl: null, thumbnail: null };
-    }
-
-    const originReferer = `${resolvedUri.origin}/`;
-    const encSlugHex = encryptVidHighToken(slug, host);
-    const commonHeaders = {
-      'User-Agent': EARNVIDS_USER_AGENT,
-      Referer: resolvedOrigin,
-      Origin: resolvedUri.origin,
-      Accept: 'application/json, text/plain, */*',
-    };
-
-    const [metaRes, trackingRes] = await Promise.all([
-      fetch(
-        `${resolvedUri.origin}/api/stream?s=${encodeURIComponent(slug)}`,
-        {
-          method: 'GET',
-          headers: commonHeaders,
-          cache: 'no-store',
-        }
-      ).catch(() => null),
-      fetch(
-        `${resolvedUri.origin}/api/stream/tracking?c=${encodeURIComponent(encSlugHex)}&transport=body`,
-        {
-          method: 'GET',
-          headers: commonHeaders,
-          cache: 'no-store',
-        }
-      ),
-    ]);
-
-    let thumbnail: string | null = null;
-    if (metaRes && metaRes.ok) {
-      try {
-        const metaJson = (await metaRes.json()) as {
-          data?: { poster?: string };
-        };
-        const rawPoster = metaJson?.data?.poster;
-        if (typeof rawPoster === 'string' && rawPoster.trim()) {
-          thumbnail = rawPoster.startsWith('http')
-            ? rawPoster.trim()
-            : new URL(rawPoster.trim(), resolvedUri.origin).toString();
-        }
-      } catch {
-        // Ignorar si la metadata no trae JSON válido
-      }
-    }
-
-    let encryptedTracking = trackingRes.headers.get('x-tracking')?.trim() || '';
-    if (!encryptedTracking && trackingRes.ok) {
-      try {
-        const trackingJson = (await trackingRes.json()) as {
-          tracking?: string;
-          data?: string;
-        };
-        const candidate = trackingJson?.tracking || trackingJson?.data;
-        if (typeof candidate === 'string') {
-          encryptedTracking = candidate.trim();
-        }
-      } catch {
-        // Ignorar si el cuerpo no es JSON
-      }
-    }
-
-    if (!encryptedTracking) {
-      return { streamingUrl: null, thumbnail };
-    }
-
-    const decrypted = decryptVidHighPayload(encryptedTracking, host);
-    const parsed = JSON.parse(decrypted) as {
-      stream?: { hls?: string };
-    };
-    const streamHls = parsed?.stream?.hls?.trim();
-    if (!streamHls || !streamHls.startsWith('http')) {
-      return { streamingUrl: null, thumbnail };
-    }
-
-    // primewaveanalytics.site exige User-Agent + Referer de vidhigh-player.com (devuelve 403 sin Referer en navegador)
-    if (await isReachableUrl(streamHls, originReferer)) {
-      return {
-        streamingUrl: buildSignedManifestProxyUrl(streamHls, originReferer),
-        thumbnail,
-      };
-    }
-
-    return { streamingUrl: null, thumbnail };
-  } catch {
-    return { streamingUrl: null, thumbnail: null };
-  }
 }
 
 async function fetchEarnVidsFromUrl(embedUrl: string): Promise<{
@@ -417,14 +183,14 @@ async function fetchEarnVidsFromUrl(embedUrl: string): Promise<{
     !hls4Url &&
     !hls3Url &&
     !fallbackUrl &&
-    isVidHighSpaPage(resolvedOrigin, html)
+    isTrackingSpaPage(resolvedOrigin, html)
   ) {
-    const vidHighResult = await fetchVidHighStream(resolvedOrigin);
-    if (vidHighResult.thumbnail && !thumbnail) {
-      thumbnail = vidHighResult.thumbnail;
+    const spaResult = await fetchTrackingSpaStream(resolvedOrigin);
+    if (spaResult.thumbnail && !thumbnail) {
+      thumbnail = spaResult.thumbnail;
     }
-    if (vidHighResult.streamingUrl) {
-      streamingUrl = vidHighResult.streamingUrl;
+    if (spaResult.streamingUrl) {
+      streamingUrl = spaResult.streamingUrl;
     }
   }
 
