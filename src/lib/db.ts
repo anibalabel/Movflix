@@ -405,6 +405,23 @@ export function getSessionUserFromRequest(request: NextRequest): SessionUserPayl
   return null;
 }
 
+export function hasValidAppKey(request: NextRequest): boolean {
+  const expected = (process.env.MOVFLIX_APP_KEY || '').trim();
+  if (!expected) return false;
+  const provided = (request.headers.get('x-app-key') || '').trim();
+  if (!provided) return false;
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const providedBuf = Buffer.from(provided, 'utf8');
+  if (expectedBuf.length !== providedBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, providedBuf);
+}
+
+export function isAuthorizedForStreamExtractor(request: NextRequest): boolean {
+  if (hasValidAppKey(request)) return true;
+  const sessionUser = getSessionUserFromRequest(request);
+  return Boolean(sessionUser && sessionUser.id);
+}
+
 export async function createDbConnection(): Promise<Connection> {
   const cfg = await getResolvedDbConfigAsync();
   if (!cfg.isConfigured) {

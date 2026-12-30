@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSessionUserFromRequest } from '@/lib/db';
+import { isAuthorizedForStreamExtractor } from '@/lib/db';
 
 const DESKTOP_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36';
@@ -214,8 +214,7 @@ async function handleVidsonicRequest(
   request: NextRequest,
   getParams: () => Promise<{ rawUrl: string; filecode: string }>
 ) {
-  const sessionUser = getSessionUserFromRequest(request);
-  if (!sessionUser || !sessionUser.id) {
+  if (!isAuthorizedForStreamExtractor(request)) {
     return NextResponse.json(
       {
         success: false,

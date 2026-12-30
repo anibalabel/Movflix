@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSessionUserFromRequest } from '@/lib/db';
+import { isAuthorizedForStreamExtractor } from '@/lib/db';
 import { buildFlyfileMasterUrl } from '@/lib/video-utils';
 
 const FLYFILE_USER_AGENT =
@@ -109,8 +109,7 @@ async function handleFlyfileRequest(
   request: NextRequest,
   getParams: () => Promise<{ rawUrl: string; filecode: string }>
 ) {
-  const sessionUser = getSessionUserFromRequest(request);
-  if (!sessionUser || !sessionUser.id) {
+  if (!isAuthorizedForStreamExtractor(request)) {
     return NextResponse.json(
       {
         success: false,

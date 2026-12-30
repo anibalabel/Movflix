@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSessionUserFromRequest } from '@/lib/db';
+import { isAuthorizedForStreamExtractor } from '@/lib/db';
 import { buildSignedProxyUrl } from '@/lib/earnvids-manifest';
 
 const BROWSER_USER_AGENT =
@@ -541,8 +541,7 @@ async function handleStreamtapeRequest(
   request: NextRequest,
   getParams: () => Promise<{ rawUrl: string; filecode: string }>
 ) {
-  const sessionUser = getSessionUserFromRequest(request);
-  if (!sessionUser || !sessionUser.id) {
+  if (!isAuthorizedForStreamExtractor(request)) {
     return NextResponse.json(
       {
         success: false,

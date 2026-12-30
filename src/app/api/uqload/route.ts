@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSessionUserFromRequest } from '@/lib/db';
+import { isAuthorizedForStreamExtractor } from '@/lib/db';
 import { unpackDeanEdwards } from '@/app/api/streamwish/route';
 
 const BROWSER_USER_AGENT =
@@ -135,8 +135,7 @@ async function resolveUqloadUrl(
 }
 
 export async function GET(request: NextRequest) {
-  const sessionUser = getSessionUserFromRequest(request);
-  if (!sessionUser || !sessionUser.id) {
+  if (!isAuthorizedForStreamExtractor(request)) {
     return NextResponse.json(
       {
         success: false,
@@ -181,8 +180,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const sessionUser = getSessionUserFromRequest(request);
-  if (!sessionUser || !sessionUser.id) {
+  if (!isAuthorizedForStreamExtractor(request)) {
     return NextResponse.json(
       {
         success: false,
