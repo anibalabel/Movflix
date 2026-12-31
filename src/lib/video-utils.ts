@@ -272,19 +272,34 @@ export function extractCleanServerName(
 }
 
 export function getYouTubeEmbedUrl(url: string): string | null {
+  const trimmed = (url || '').trim();
+  if (!trimmed) return null;
+
+  // ID directo de YouTube (11 caracteres)
+  if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) {
+    return `https://www.youtube.com/embed/${trimmed}`;
+  }
+
   try {
-    const parsed = new URL(url);
-    if (parsed.hostname.includes('youtu.be')) {
-      const id = parsed.pathname.slice(1);
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    if (host.includes('youtu.be')) {
+      const id = parsed.pathname.split('/').filter(Boolean)[0];
       return id ? `https://www.youtube.com/embed/${id}` : null;
     }
-    if (parsed.hostname.includes('youtube.com')) {
+    if (host.includes('youtube.com') || host.includes('youtube-nocookie.com')) {
       if (parsed.pathname.startsWith('/embed/')) {
-        return url;
+        return trimmed;
       }
       const v = parsed.searchParams.get('v');
       if (v) {
         return `https://www.youtube.com/embed/${v}`;
+      }
+      const pathMatch = parsed.pathname.match(
+        /^\/(?:shorts|live|v)\/([a-zA-Z0-9_-]+)/i
+      );
+      if (pathMatch?.[1]) {
+        return `https://www.youtube.com/embed/${pathMatch[1]}`;
       }
     }
   } catch {
@@ -874,9 +889,19 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
       ? link.trim()
       : `https://streamwish.fun/e/${code}`;
 
+  const isYouTubeLink =
+    isYoutubeFlag ||
+    lowerLink.includes('youtube.com/') ||
+    lowerLink.includes('youtu.be/') ||
+    lowerLink.includes('youtube-nocookie.com/');
+
   // Regla principal de `supported_hosts`:
+  // YouTube siempre se convierte a /embed/<id> aunque venga con supported_hosts == 1.
   // Los extractores propios requieren `supported_hosts == 1`, excepto FlyFile, DropLoad, EarnVids/VidHide y StreamWish que extraen HLS también con `supported_hosts == 0`.
-  if (isSupportedHostFlag) {
+  if (isYouTubeLink) {
+    playerType = 'youtube';
+    playbackUrl = getYouTubeEmbedUrl(link) || link;
+  } else if (isSupportedHostFlag) {
     if (vidaraFilecode) {
       playerType = 'vidara';
     } else if (streamwishFilecode) {
@@ -927,15 +952,6 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
   else if (lowerLink.includes('.m3u8') || (isHlsFlag && !isDirectVideoFile)) {
     playerType = 'hls';
   }
-  // Rule 2: YouTube
-  else if (
-    isYoutubeFlag ||
-    lowerLink.includes('youtube.com/') ||
-    lowerLink.includes('youtu.be/')
-  ) {
-    playerType = 'youtube';
-    playbackUrl = getYouTubeEmbedUrl(link) || link;
-  }
   // Rule 3: Direct MP4 / MKV (when embed == 0 and supported_hosts == 0)
   else if (!isEmbedFlag && !isSupportedHostFlag && isDirectVideoFile) {
     playerType = 'mp4';
@@ -962,12 +978,13 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     flyfileFilecode,
     mixdropFilecode,
     droploadFilecode,
-    // Los videos con `supported_hosts == 1`, FlyFile, DropLoad, EarnVids/VidHide o StreamWish requieren sesión iniciada
+    // Los videos con `supported_hosts == 1`, FlyFile, DropLoad, EarnVids/VidHide o StreamWish requieren sesión iniciada (YouTube siempre es embed público)
     requiresAuth:
-      isSupportedHostFlag ||
-      playerType === 'flyfile' ||
-      playerType === 'dropload' ||
-      playerType === 'earnvids' ||
-      playerType === 'streamwish',
+      playerType !== 'youtube' &&
+      (isSupportedHostFlag ||
+        playerType === 'flyfile' ||
+        playerType === 'dropload' ||
+        playerType === 'earnvids' ||
+        playerType === 'streamwish'),
   };
 }
