@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import CustomPlayer, { ExternalSubtitleTrack } from '@/components/CustomPlayer';
+import YouTubePlayer from '@/components/YouTubePlayer';
 import {
   NormalizedVideoLink,
   LanguageCode,
@@ -753,9 +754,23 @@ export default function VideoPlayer({
               />
             )}
 
-            {/* Mode 3 & 4: Embed / YouTube */}
-            {(activeVideo.playerType === 'embed' ||
-              activeVideo.playerType === 'youtube') && (
+            {/* Mode 3: YouTube via official IFrame Player API */}
+            {activeVideo.playerType === 'youtube' && (
+              <YouTubePlayer
+                key={`yt-${activeVideo.id}-${iframeKey}`}
+                url={activeVideo.playbackUrl}
+                title={`${title} - ${activeVideo.serverLabel}`}
+                mediaKey={mediaKey}
+                onNextEpisode={onNextEpisode}
+                nextEpisodeLabel={nextEpisodeLabel}
+                onSwitchServer={
+                  currentLangVideos.length > 1 ? handleNextServer : undefined
+                }
+              />
+            )}
+
+            {/* Mode 4: Generic Embed */}
+            {activeVideo.playerType === 'embed' && (
               <iframe
                 key={`embed-${activeVideo.id}-${iframeKey}`}
                 src={activeVideo.playbackUrl}

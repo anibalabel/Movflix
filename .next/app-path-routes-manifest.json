@@ -39,11 +39,11 @@
   "/icon.png/route": "/icon.png",
   "/robots.txt/route": "/robots.txt",
   "/sitemap.xml/route": "/sitemap.xml",
+  "/api/media/[type]/[id]/route": "/api/media/[type]/[id]",
   "/api/auth/google/route": "/api/auth/google",
+  "/api/mixdrop/route": "/api/mixdrop",
   "/api/mixdrop/stream/route": "/api/mixdrop/stream",
   "/api/streamtape/stream/route": "/api/streamtape/stream",
-  "/api/mixdrop/route": "/api/mixdrop",
-  "/api/media/[type]/[id]/route": "/api/media/[type]/[id]",
   "/api/stats/route": "/api/stats",
   "/apps/page": "/apps",
   "/catalog/page": "/catalog",
@@ -52,6 +52,6 @@
   "/contact/page": "/contact",
   "/page": "/",
   "/privacy-policy/page": "/privacy-policy",
-  "/setup/page": "/setup",
-  "/terms-and-conditions/page": "/terms-and-conditions"
+  "/terms-and-conditions/page": "/terms-and-conditions",
+  "/setup/page": "/setup"
 }
