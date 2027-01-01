@@ -218,6 +218,12 @@
       "namedRegex": "^/api/flyfile(?:/)?$"
     },
     {
+      "page": "/api/lulustream",
+      "regex": "^/api/lulustream(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/lulustream(?:/)?$"
+    },
+    {
       "page": "/api/media/addcomment",
       "regex": "^/api/media/addcomment(?:/)?$",
       "routeKeys": {},

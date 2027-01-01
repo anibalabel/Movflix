@@ -32,6 +32,7 @@ export interface NormalizedVideoLink extends RawVideoLink {
     | 'dropload'
     | 'streamcash'
     | 'vidmoly'
+    | 'lulustream'
     | 'hls'
     | 'mp4'
     | 'youtube'
@@ -48,6 +49,7 @@ export interface NormalizedVideoLink extends RawVideoLink {
   droploadFilecode: string | null;
   streamcashFilecode: string | null;
   vidmolyFilecode: string | null;
+  lulustreamFilecode: string | null;
   requiresAuth: boolean;
 }
 
@@ -117,6 +119,15 @@ const STREAMCASH_HOST_KEYWORDS = ['streamcash'];
 
 const VIDMOLY_HOST_KEYWORDS = ['vidmoly'];
 
+const LULUSTREAM_HOST_KEYWORDS = [
+  'lulustream',
+  'luluvdo',
+  'luluvid',
+  'lulu.st',
+  'luplaylu',
+  'lulup',
+];
+
 const KNOWN_SERVERS: Record<string, string> = {
   vidara: 'Vidara',
   ogbnequ: 'Vidara',
@@ -177,6 +188,10 @@ const KNOWN_SERVERS: Record<string, string> = {
   hxfile: 'HXFile',
   vidmoly: 'Vidmoly',
   lulustream: 'LuluStream',
+  luluvdo: 'LuluStream',
+  luluvid: 'LuluStream',
+  luplaylu: 'LuluStream',
+  'lulu.st': 'LuluStream',
   goodstream: 'Goodstream',
   bigwarp: 'Bigwarp',
   savefiles: 'Savefiles',
@@ -901,6 +916,55 @@ export function extractVidmolyFilecode(
   return null;
 }
 
+/**
+ * Extrae el filecode de LuluStream (ej. https://luplaylu.com/e/ldx2gjayv4ae -> "ldx2gjayv4ae")
+ * También reconoce el servidor por nombre/header si cambia de dominio.
+ */
+export function extractLulustreamFilecode(
+  link: string,
+  rawServer?: string | null,
+  rawHeader?: string | null
+): string | null {
+  const trimmed = (link || '').trim();
+  if (!trimmed) return null;
+
+  let isLulustreamDomain = false;
+  try {
+    const host = new URL(trimmed).hostname.toLowerCase();
+    if (LULUSTREAM_HOST_KEYWORDS.some((kw) => host.includes(kw))) {
+      isLulustreamDomain = true;
+    }
+  } catch {
+    // ignore
+  }
+
+  const combined = `${rawHeader || ''} ${rawServer || ''} ${trimmed}`.toLowerCase();
+  if (
+    !isLulustreamDomain &&
+    !LULUSTREAM_HOST_KEYWORDS.some((kw) => combined.includes(kw))
+  ) {
+    return null;
+  }
+
+  const embedMatch = trimmed.match(/\/embed-([a-zA-Z0-9_-]+)(?:\.html)?/i);
+  if (embedMatch?.[1]) return embedMatch[1];
+
+  const pathMatch = trimmed.match(/\/(?:e|d|v|w|embed)\/([a-zA-Z0-9_-]+)(?:\.html)?/i);
+  if (pathMatch?.[1]) return pathMatch[1];
+
+  try {
+    const segments = new URL(trimmed).pathname.split('/').filter(Boolean);
+    const last = segments[segments.length - 1];
+    if (last && !['e', 'd', 'v', 'w', 'embed'].includes(last.toLowerCase())) {
+      return last.replace(/^embed-/i, '').replace(/\.html$/i, '');
+    }
+  } catch {
+    // ignore
+  }
+
+  return null;
+}
+
 export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
   const rawLink = (video.link || '').trim();
   const link = normalizeEmbedPlaybackUrl(rawLink, video.server, video.header);
@@ -955,6 +1019,11 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     video.server,
     video.header
   );
+  const lulustreamFilecode = extractLulustreamFilecode(
+    rawLink,
+    video.server,
+    video.header
+  );
 
   const isHlsFlag = Number(video.hls) === 1;
   const isYoutubeFlag = Number(video.youtubelink) === 1;
@@ -985,6 +1054,7 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     | 'dropload'
     | 'streamcash'
     | 'vidmoly'
+    | 'lulustream'
     | 'hls'
     | 'mp4'
     | 'youtube'
@@ -1013,6 +1083,8 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     link.startsWith('http') && /vidmoly/i.test(link)
       ? link
       : `https://vidmoly.biz/embed-${code}.html`;
+  const getLulustreamPlaybackUrl = (code: string) =>
+    link.startsWith('http') ? link : `https://luplaylu.com/e/${code}`;
 
   const isYouTubeLink =
     isYoutubeFlag ||
@@ -1063,6 +1135,9 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     } else if (vidmolyFilecode) {
       playerType = 'vidmoly';
       playbackUrl = getVidmolyPlaybackUrl(vidmolyFilecode);
+    } else if (lulustreamFilecode) {
+      playerType = 'lulustream';
+      playbackUrl = getLulustreamPlaybackUrl(lulustreamFilecode);
     } else {
       playerType = 'embed';
     }
@@ -1084,6 +1159,9 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
   } else if (vidmolyFilecode) {
     playerType = 'vidmoly';
     playbackUrl = getVidmolyPlaybackUrl(vidmolyFilecode);
+  } else if (lulustreamFilecode) {
+    playerType = 'lulustream';
+    playbackUrl = getLulustreamPlaybackUrl(lulustreamFilecode);
   }
   // Rule 1: HLS (.m3u8 or hls == 1 when not a direct .mp4 file)
   else if (lowerLink.includes('.m3u8') || (isHlsFlag && !isDirectVideoFile)) {
@@ -1117,7 +1195,8 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     droploadFilecode,
     streamcashFilecode,
     vidmolyFilecode,
-    // Los videos con `supported_hosts == 1`, FlyFile, DropLoad, EarnVids/VidHide, StreamWish, StreamCash o Vidmoly requieren sesión iniciada (YouTube siempre es embed público)
+    lulustreamFilecode,
+    // Los videos con `supported_hosts == 1`, FlyFile, DropLoad, EarnVids/VidHide, StreamWish, StreamCash, Vidmoly o LuluStream requieren sesión iniciada (YouTube siempre es embed público)
     requiresAuth:
       playerType !== 'youtube' &&
       (isSupportedHostFlag ||
@@ -1126,6 +1205,7 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
         playerType === 'earnvids' ||
         playerType === 'streamwish' ||
         playerType === 'streamcash' ||
-        playerType === 'vidmoly'),
+        playerType === 'vidmoly' ||
+        playerType === 'lulustream'),
   };
 }

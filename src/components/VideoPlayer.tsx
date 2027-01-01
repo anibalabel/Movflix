@@ -64,7 +64,8 @@ const DIRECT_EXTRACTORS: Record<
   | 'mixdrop'
   | 'dropload'
   | 'streamcash'
-  | 'vidmoly',
+  | 'vidmoly'
+  | 'lulustream',
   {
     endpoint: string;
     getFilecode: (video: NormalizedVideoLink) => string | null;
@@ -124,6 +125,11 @@ const DIRECT_EXTRACTORS: Record<
   vidmoly: {
     endpoint: '/api/vidmoly',
     getFilecode: (v) => v.vidmolyFilecode,
+    sendUrl: true,
+  },
+  lulustream: {
+    endpoint: '/api/lulustream',
+    getFilecode: (v) => v.lulustreamFilecode,
     sendUrl: true,
   },
 };
