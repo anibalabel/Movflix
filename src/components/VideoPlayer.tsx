@@ -62,7 +62,8 @@ const DIRECT_EXTRACTORS: Record<
   | 'vidsonic'
   | 'flyfile'
   | 'mixdrop'
-  | 'dropload',
+  | 'dropload'
+  | 'streamcash',
   {
     endpoint: string;
     getFilecode: (video: NormalizedVideoLink) => string | null;
@@ -112,6 +113,11 @@ const DIRECT_EXTRACTORS: Record<
   dropload: {
     endpoint: '/api/dropload',
     getFilecode: (v) => v.droploadFilecode,
+    sendUrl: true,
+  },
+  streamcash: {
+    endpoint: '/api/streamcash',
+    getFilecode: (v) => v.streamcashFilecode,
     sendUrl: true,
   },
 };

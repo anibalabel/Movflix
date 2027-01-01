@@ -30,6 +30,7 @@ export interface NormalizedVideoLink extends RawVideoLink {
     | 'flyfile'
     | 'mixdrop'
     | 'dropload'
+    | 'streamcash'
     | 'hls'
     | 'mp4'
     | 'youtube'
@@ -44,6 +45,7 @@ export interface NormalizedVideoLink extends RawVideoLink {
   flyfileFilecode: string | null;
   mixdropFilecode: string | null;
   droploadFilecode: string | null;
+  streamcashFilecode: string | null;
   requiresAuth: boolean;
 }
 
@@ -106,6 +108,8 @@ const MIXDROP_HOST_KEYWORDS = [
 
 const DROPLOAD_HOST_KEYWORDS = ['dropload', 'dr0pstream'];
 
+const STREAMCASH_HOST_KEYWORDS = ['streamcash'];
+
 const KNOWN_SERVERS: Record<string, string> = {
   vidara: 'Vidara',
   ogbnequ: 'Vidara',
@@ -144,6 +148,7 @@ const KNOWN_SERVERS: Record<string, string> = {
   mdzsmutpcvykb: 'MixDrop',
   dropload: 'DropLoad',
   dr0pstream: 'DropLoad',
+  streamcash: 'StreamCash',
   player4me: 'Player4Me',
   streamtape: 'Streamtape',
   gettapeads: 'Streamtape',
@@ -794,6 +799,53 @@ export function normalizeEmbedPlaybackUrl(
   return link;
 }
 
+/**
+ * Extrae el filecode de StreamCash (ej. https://streamcash.to/embed/3b1gBnk1Qu -> "3b1gBnk1Qu")
+ */
+export function extractStreamcashFilecode(
+  link: string,
+  rawServer?: string | null,
+  rawHeader?: string | null
+): string | null {
+  const trimmed = (link || '').trim();
+  if (!trimmed) return null;
+
+  let isStreamcashDomain = false;
+  try {
+    const host = new URL(trimmed).hostname.toLowerCase();
+    if (STREAMCASH_HOST_KEYWORDS.some((kw) => host.includes(kw))) {
+      isStreamcashDomain = true;
+    }
+  } catch {
+    // ignore
+  }
+
+  const combined = `${rawHeader || ''} ${rawServer || ''} ${trimmed}`.toLowerCase();
+  if (
+    !isStreamcashDomain &&
+    !STREAMCASH_HOST_KEYWORDS.some((kw) => combined.includes(kw))
+  ) {
+    return null;
+  }
+
+  const pathMatch = trimmed.match(/\/(?:embed|e|v|d)\/([a-zA-Z0-9_-]+)/i);
+  if (pathMatch?.[1]) {
+    return pathMatch[1];
+  }
+
+  try {
+    const segments = new URL(trimmed).pathname.split('/').filter(Boolean);
+    const last = segments[segments.length - 1];
+    if (last && !['embed', 'e', 'v', 'd'].includes(last.toLowerCase())) {
+      return last;
+    }
+  } catch {
+    // ignore
+  }
+
+  return null;
+}
+
 export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
   const rawLink = (video.link || '').trim();
   const link = normalizeEmbedPlaybackUrl(rawLink, video.server, video.header);
@@ -838,6 +890,11 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     video.server,
     video.header
   );
+  const streamcashFilecode = extractStreamcashFilecode(
+    rawLink,
+    video.server,
+    video.header
+  );
 
   const isHlsFlag = Number(video.hls) === 1;
   const isYoutubeFlag = Number(video.youtubelink) === 1;
@@ -866,6 +923,7 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     | 'flyfile'
     | 'mixdrop'
     | 'dropload'
+    | 'streamcash'
     | 'hls'
     | 'mp4'
     | 'youtube'
@@ -888,6 +946,8 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     /^https?:\/\/[^/]*filesunny/i.test(link.trim())
       ? link.trim()
       : `https://streamwish.fun/e/${code}`;
+  const getStreamcashPlaybackUrl = (code: string) =>
+    `https://streamcash.to/embed/${code}`;
 
   const isYouTubeLink =
     isYoutubeFlag ||
@@ -932,6 +992,9 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     } else if (droploadFilecode) {
       playerType = 'dropload';
       playbackUrl = getDroploadPlaybackUrl(droploadFilecode);
+    } else if (streamcashFilecode) {
+      playerType = 'streamcash';
+      playbackUrl = getStreamcashPlaybackUrl(streamcashFilecode);
     } else {
       playerType = 'embed';
     }
@@ -947,6 +1010,9 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
   } else if (streamwishFilecode) {
     playerType = 'streamwish';
     playbackUrl = getStreamwishPlaybackUrl(streamwishFilecode);
+  } else if (streamcashFilecode) {
+    playerType = 'streamcash';
+    playbackUrl = getStreamcashPlaybackUrl(streamcashFilecode);
   }
   // Rule 1: HLS (.m3u8 or hls == 1 when not a direct .mp4 file)
   else if (lowerLink.includes('.m3u8') || (isHlsFlag && !isDirectVideoFile)) {
@@ -978,13 +1044,15 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     flyfileFilecode,
     mixdropFilecode,
     droploadFilecode,
-    // Los videos con `supported_hosts == 1`, FlyFile, DropLoad, EarnVids/VidHide o StreamWish requieren sesión iniciada (YouTube siempre es embed público)
+    streamcashFilecode,
+    // Los videos con `supported_hosts == 1`, FlyFile, DropLoad, EarnVids/VidHide, StreamWish o StreamCash requieren sesión iniciada (YouTube siempre es embed público)
     requiresAuth:
       playerType !== 'youtube' &&
       (isSupportedHostFlag ||
         playerType === 'flyfile' ||
         playerType === 'dropload' ||
         playerType === 'earnvids' ||
-        playerType === 'streamwish'),
+        playerType === 'streamwish' ||
+        playerType === 'streamcash'),
   };
 }

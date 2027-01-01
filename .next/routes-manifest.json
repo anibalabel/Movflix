@@ -266,6 +266,12 @@
       "namedRegex": "^/api/stats(?:/)?$"
     },
     {
+      "page": "/api/streamcash",
+      "regex": "^/api/streamcash(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/streamcash(?:/)?$"
+    },
+    {
       "page": "/api/streamtape",
       "regex": "^/api/streamtape(?:/)?$",
       "routeKeys": {},
