@@ -125,29 +125,11 @@ async function resolveVidmolyUrl(rawUrl?: string, rawFilecode?: string) {
       title = extractTitleFromHtml(html);
       usedEmbed = finalUrl;
 
-      // Comprobar si la CDN permite CORS directo (ACAO: *) sin Referer
-      let canPlayDirectly = false;
-      try {
-        const checkRes = await fetch(foundM3u8, {
-          headers: { 'User-Agent': EARNVIDS_USER_AGENT },
-          redirect: 'follow',
-          cache: 'no-store',
-          signal: AbortSignal.timeout(8000),
-        });
-        const acao = (
-          checkRes.headers.get('access-control-allow-origin') || ''
-        ).trim();
-        if (checkRes.ok && (acao === '*' || acao.length > 0)) {
-          canPlayDirectly = true;
-        }
-      } catch {
-        // Si falla la verificación, proxificamos
-      }
-
+      // El token de Vidmoly (vmpx.online) incluye &asn=<ASN_del_servidor> y rechaza con 403
+      // a clientes con distinto ASN. Servirlo vía /api/earnvids/manifest proxifica master,
+      // variantes y segmentos del mismo origen con CORS `*` y el mismo ASN del servidor.
       const refOrigin = new URL(finalUrl).origin;
-      streamingUrl = canPlayDirectly
-        ? foundM3u8
-        : buildSignedManifestProxyUrl(foundM3u8, `${refOrigin}/`);
+      streamingUrl = buildSignedManifestProxyUrl(foundM3u8, `${refOrigin}/`);
       break;
     } catch {
       // Probar siguiente espejo
