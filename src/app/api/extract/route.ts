@@ -14,6 +14,7 @@ import { POST as postVidsonic } from '@/app/api/vidsonic/route';
 import { POST as postMixdrop } from '@/app/api/mixdrop/route';
 import { POST as postStreamtape } from '@/app/api/streamtape/route';
 import { POST as postUqload } from '@/app/api/uqload/route';
+import { POST as postVidmoly } from '@/app/api/vidmoly/route';
 
 type ExtractorHandlerKey =
   | 'streamwish'
@@ -25,7 +26,8 @@ type ExtractorHandlerKey =
   | 'vidsonic'
   | 'mixdrop'
   | 'streamtape'
-  | 'uqload';
+  | 'uqload'
+  | 'vidmoly';
 
 interface ExtractorEntry {
   name: string;
@@ -86,6 +88,12 @@ const EXTRACTOR_MAP: Record<ExtractorHandlerKey, ExtractorEntry> = {
     name: 'Uqload',
     post: postUqload,
     getFilecode: (v) => v.uqloadFilecode,
+    defaultSkipHeaders: true,
+  },
+  vidmoly: {
+    name: 'Vidmoly',
+    post: postVidmoly,
+    getFilecode: (v) => v.vidmolyFilecode,
     defaultSkipHeaders: true,
   },
 };

@@ -314,6 +314,12 @@
       "namedRegex": "^/api/vidara(?:/)?$"
     },
     {
+      "page": "/api/vidmoly",
+      "regex": "^/api/vidmoly(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/vidmoly(?:/)?$"
+    },
+    {
       "page": "/api/vidsonic",
       "regex": "^/api/vidsonic(?:/)?$",
       "routeKeys": {},

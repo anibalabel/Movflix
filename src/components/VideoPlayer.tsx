@@ -63,7 +63,8 @@ const DIRECT_EXTRACTORS: Record<
   | 'flyfile'
   | 'mixdrop'
   | 'dropload'
-  | 'streamcash',
+  | 'streamcash'
+  | 'vidmoly',
   {
     endpoint: string;
     getFilecode: (video: NormalizedVideoLink) => string | null;
@@ -118,6 +119,11 @@ const DIRECT_EXTRACTORS: Record<
   streamcash: {
     endpoint: '/api/streamcash',
     getFilecode: (v) => v.streamcashFilecode,
+    sendUrl: true,
+  },
+  vidmoly: {
+    endpoint: '/api/vidmoly',
+    getFilecode: (v) => v.vidmolyFilecode,
     sendUrl: true,
   },
 };

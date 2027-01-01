@@ -31,6 +31,7 @@ export interface NormalizedVideoLink extends RawVideoLink {
     | 'mixdrop'
     | 'dropload'
     | 'streamcash'
+    | 'vidmoly'
     | 'hls'
     | 'mp4'
     | 'youtube'
@@ -46,6 +47,7 @@ export interface NormalizedVideoLink extends RawVideoLink {
   mixdropFilecode: string | null;
   droploadFilecode: string | null;
   streamcashFilecode: string | null;
+  vidmolyFilecode: string | null;
   requiresAuth: boolean;
 }
 
@@ -112,6 +114,8 @@ const MIXDROP_HOST_KEYWORDS = [
 const DROPLOAD_HOST_KEYWORDS = ['dropload', 'dr0pstream'];
 
 const STREAMCASH_HOST_KEYWORDS = ['streamcash'];
+
+const VIDMOLY_HOST_KEYWORDS = ['vidmoly'];
 
 const KNOWN_SERVERS: Record<string, string> = {
   vidara: 'Vidara',
@@ -849,6 +853,54 @@ export function extractStreamcashFilecode(
   return null;
 }
 
+/**
+ * Extrae el filecode de Vidmoly (ej. https://vidmoly.biz/embed-6eav857t8fx6.html -> "6eav857t8fx6")
+ */
+export function extractVidmolyFilecode(
+  link: string,
+  rawServer?: string | null,
+  rawHeader?: string | null
+): string | null {
+  const trimmed = (link || '').trim();
+  if (!trimmed) return null;
+
+  let isVidmolyDomain = false;
+  try {
+    const host = new URL(trimmed).hostname.toLowerCase();
+    if (VIDMOLY_HOST_KEYWORDS.some((kw) => host.includes(kw))) {
+      isVidmolyDomain = true;
+    }
+  } catch {
+    // ignore
+  }
+
+  const combined = `${rawHeader || ''} ${rawServer || ''} ${trimmed}`.toLowerCase();
+  if (
+    !isVidmolyDomain &&
+    !VIDMOLY_HOST_KEYWORDS.some((kw) => combined.includes(kw))
+  ) {
+    return null;
+  }
+
+  const embedMatch = trimmed.match(/\/embed-([a-zA-Z0-9_-]+)(?:\.html)?/i);
+  if (embedMatch?.[1]) return embedMatch[1];
+
+  const pathMatch = trimmed.match(/\/(?:embed|e|v|d|w)\/([a-zA-Z0-9_-]+)(?:\.html)?/i);
+  if (pathMatch?.[1]) return pathMatch[1];
+
+  try {
+    const segments = new URL(trimmed).pathname.split('/').filter(Boolean);
+    const last = segments[segments.length - 1];
+    if (last && !['embed', 'e', 'v', 'd', 'w'].includes(last.toLowerCase())) {
+      return last.replace(/^embed-/i, '').replace(/\.html$/i, '');
+    }
+  } catch {
+    // ignore
+  }
+
+  return null;
+}
+
 export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
   const rawLink = (video.link || '').trim();
   const link = normalizeEmbedPlaybackUrl(rawLink, video.server, video.header);
@@ -898,6 +950,11 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     video.server,
     video.header
   );
+  const vidmolyFilecode = extractVidmolyFilecode(
+    rawLink,
+    video.server,
+    video.header
+  );
 
   const isHlsFlag = Number(video.hls) === 1;
   const isYoutubeFlag = Number(video.youtubelink) === 1;
@@ -927,6 +984,7 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     | 'mixdrop'
     | 'dropload'
     | 'streamcash'
+    | 'vidmoly'
     | 'hls'
     | 'mp4'
     | 'youtube'
@@ -951,6 +1009,10 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
       : `https://streamwish.fun/e/${code}`;
   const getStreamcashPlaybackUrl = (code: string) =>
     `https://streamcash.to/embed/${code}`;
+  const getVidmolyPlaybackUrl = (code: string) =>
+    link.startsWith('http') && /vidmoly/i.test(link)
+      ? link
+      : `https://vidmoly.biz/embed-${code}.html`;
 
   const isYouTubeLink =
     isYoutubeFlag ||
@@ -998,6 +1060,9 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     } else if (streamcashFilecode) {
       playerType = 'streamcash';
       playbackUrl = getStreamcashPlaybackUrl(streamcashFilecode);
+    } else if (vidmolyFilecode) {
+      playerType = 'vidmoly';
+      playbackUrl = getVidmolyPlaybackUrl(vidmolyFilecode);
     } else {
       playerType = 'embed';
     }
@@ -1016,6 +1081,9 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
   } else if (streamcashFilecode) {
     playerType = 'streamcash';
     playbackUrl = getStreamcashPlaybackUrl(streamcashFilecode);
+  } else if (vidmolyFilecode) {
+    playerType = 'vidmoly';
+    playbackUrl = getVidmolyPlaybackUrl(vidmolyFilecode);
   }
   // Rule 1: HLS (.m3u8 or hls == 1 when not a direct .mp4 file)
   else if (lowerLink.includes('.m3u8') || (isHlsFlag && !isDirectVideoFile)) {
@@ -1048,7 +1116,8 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
     mixdropFilecode,
     droploadFilecode,
     streamcashFilecode,
-    // Los videos con `supported_hosts == 1`, FlyFile, DropLoad, EarnVids/VidHide, StreamWish o StreamCash requieren sesión iniciada (YouTube siempre es embed público)
+    vidmolyFilecode,
+    // Los videos con `supported_hosts == 1`, FlyFile, DropLoad, EarnVids/VidHide, StreamWish, StreamCash o Vidmoly requieren sesión iniciada (YouTube siempre es embed público)
     requiresAuth:
       playerType !== 'youtube' &&
       (isSupportedHostFlag ||
@@ -1056,6 +1125,7 @@ export function classifyVideoLink(video: RawVideoLink): NormalizedVideoLink {
         playerType === 'dropload' ||
         playerType === 'earnvids' ||
         playerType === 'streamwish' ||
-        playerType === 'streamcash'),
+        playerType === 'streamcash' ||
+        playerType === 'vidmoly'),
   };
 }
