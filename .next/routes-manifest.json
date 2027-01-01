@@ -200,6 +200,12 @@
       "namedRegex": "^/api/earnvids/manifest(?:/)?$"
     },
     {
+      "page": "/api/extract",
+      "regex": "^/api/extract(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/extract(?:/)?$"
+    },
+    {
       "page": "/api/favorites",
       "regex": "^/api/favorites(?:/)?$",
       "routeKeys": {},

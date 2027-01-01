@@ -59,6 +59,7 @@ const STREAMTAPE_HOST_KEYWORDS = [
   'shavetapeads',
   'antiadtape',
   'streamta.pe',
+  'strtape',
   'stape.',
 ];
 
@@ -96,6 +97,8 @@ const STREAMWISH_HOST_KEYWORDS = [
   'playerwish',
   'streamhg',
   'filesunny',
+  'wishfast',
+  'swdyu',
 ];
 
 const MIXDROP_HOST_KEYWORDS = [
